@@ -520,8 +520,11 @@
       <!-- Live Rates Strip -->
       <section class="card" style="padding:11px;">
         <div class="flex-between" style="margin-bottom:8px;">
-          <span class="xs muted" style="font-weight:700;">PİYASA KURLARI (Düzenlemek için dokun)</span>
-          <button class="btn btn-secondary btn-sm" style="padding:4px 8px; font-size:11px;" onclick="openRatesModal()">Düzenle</button>
+          <span class="xs muted" style="font-weight:700;">PİYASA KURLARI & FİYATLAR</span>
+          <div class="flex-gap" style="gap:6px;">
+            <button class="btn btn-blue btn-sm" id="btn-live-refresh" style="padding:4px 8px; font-size:11px;" onclick="refreshAllLivePrices()">🔄 Canlı Çek</button>
+            <button class="btn btn-secondary btn-sm" style="padding:4px 8px; font-size:11px;" onclick="openRatesModal()">Düzenle</button>
+          </div>
         </div>
         <div class="rates-grid" id="rates-strip"></div>
       </section>
@@ -815,6 +818,25 @@
       "Ev",
       "Eşimin Enpara"
     ];
+
+    const BIST_STOCKS = {
+      ASELS: "Aselsan", THYAO: "Türk Hava Yolları", TUPRS: "Tüpraş", BIMAS: "BİM Mağazalar",
+      ISCTR: "İş Bankası (C)", KCHOL: "Koç Holding", TCELL: "Turkcell", GARAN: "Garanti BBVA",
+      AKBNK: "Akbank", YKBNK: "Yapı Kredi", SAHOL: "Sabancı Holding", EREGL: "Ereğli Demir Çelik",
+      SISE: "Şişecam", FROTO: "Ford Otosan", TOASO: "Tofaş Oto", TAVHL: "TAV Havalimanları",
+      PGSUS: "Pegasus", PETKM: "Petkim", KRDMD: "Kardemir (D)", SASA: "Sasa Polyester",
+      HEKTS: "Hektaş", ASTOR: "Astor Enerji", MIATK: "Mia Teknoloji", ENKAI: "Enka İnşaat",
+      MGROS: "Migros", AEFES: "Anadolu Efes", CCOLA: "Coca-Cola İçecek", ARCLK: "Arçelik",
+      VESTL: "Vestel", DOAS: "Doğuş Otomotiv", TTRAK: "Türk Traktör", KOZAL: "Koza Altın",
+      GUBRF: "Gübre Fabrikaları", OYAKC: "Oyak Çimento", EKGYO: "Emlak Konut GYO", ISMEN: "İş Yatırım",
+      HALKB: "Halkbank", VAKBN: "VakıfBank", TSKB: "TSKB", ALARK: "Alarko Holding",
+      AKSEN: "Aksa Enerji", ENJSA: "Enerjisa", ODAS: "Odaş Elektrik", ZOREN: "Zorlu Enerji",
+      KONTR: "Kontrolmatik", GESAN: "Girişim Elektrik", EUPWR: "Europower Enerji", SMRTG: "Smart Güneş",
+      BRSAN: "Borusan Boru", OTKAR: "Otokar", ULKER: "Ülker Bisküvi", SOKM: "Şok Marketler",
+      MAVI: "Mavi Giyim", TTKOM: "Türk Telekom", TURSG: "Türkiye Sigorta", AGESA: "AgeSA",
+      ANHYT: "Anadolu Hayat", BERA: "Bera Holding", CIMSA: "Çimsa", DOHOL: "Doğan Holding",
+      EGEEN: "Ege Endüstri", KONYA: "Konya Çimento", KOZAA: "Koza Madencilik", SARKY: "Sarkuysan"
+    };
 
     const BUDGET_CATEGORIES = {
       income: ["Maaş", "Ek Gelir", "Temettü / Faiz", "Prim", "Diğer Gelir"],
@@ -1667,23 +1689,33 @@
     }
 
     function openNewAssetModal() {
+      const datalistOpts = Object.entries(BIST_STOCKS)
+        .map(([k, v]) => `<option value="${k}">${k} — ${v}</option>`)
+        .join("");
+
       openModal("Yeni Varlık / Alım Ekle", `
+        <datalist id="bist-datalist">${datalistOpts}</datalist>
         <div class="field">
           <label>Varlık Türü</label>
-          <select id="na-cat">
+          <select id="na-cat" onchange="onNewAssetCatChange()">
             ${Object.entries(ASSET_CATEGORIES).map(([k, v]) => `<option value="${k}">${v.icon} ${v.label}</option>`).join("")}
           </select>
         </div>
-        <div class="grid-2">
-          <div class="field"><label>Sembol / Kısa Ad</label><input id="na-sym" class="input" placeholder="Örn: GRAM ALTIN, THYAO" /></div>
-          <div class="field"><label>Açıklama (Opsiyonel)</label><input id="na-name" class="input" placeholder="Örn: Gram Altın" /></div>
+        <div class="field">
+          <label>Sembol / Kod</label>
+          <div class="flex-gap">
+            <input id="na-sym" list="bist-datalist" class="input" style="flex:1; text-transform:uppercase;" placeholder="Örn: ASELS, THYAO, GRAM ALTIN" oninput="onNewAssetSymInput()" />
+            <button type="button" class="btn btn-blue btn-sm" id="btn-verify-sym" onclick="verifyAndFetchSymbol()">🔍 Doğrula & Çek</button>
+          </div>
+          <div id="na-sym-status" class="xs muted" style="margin-top:5px;">Hisse seçerken listeden seçebilir veya Doğrula butonuna basabilirsin.</div>
         </div>
+        <div class="field"><label>Açıklama / Şirket Adı</label><input id="na-name" class="input" placeholder="Otomatik dolar veya manuel yaz" /></div>
         <div class="grid-2">
           <div class="field"><label>Miktar / Adet</label><input id="na-qty" type="number" step="any" class="input" placeholder="0" /></div>
           <div class="field"><label>Alış Birim Fiyatı (₺)</label><input id="na-price" type="number" step="any" class="input" placeholder="0.00" /></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Güncel Fiyat (₺)</label><input id="na-cur" type="number" step="any" class="input" placeholder="Boşsa alış fiyatı" /></div>
+          <div class="field"><label>Güncel Fiyat (₺)</label><input id="na-cur" type="number" step="any" class="input" placeholder="Otomatik veya manuel" /></div>
           <div class="field"><label>Alış Tarihi</label><input id="na-date" type="date" class="input" value="${todayISO()}" /></div>
         </div>
         <div class="field">
@@ -1694,6 +1726,186 @@
         <div class="field"><label>Not</label><input id="na-note" class="input" placeholder="Opsiyonel not..." /></div>
         <button class="btn btn-primary btn-block" onclick="submitNewAsset()">Kaydet</button>
       `);
+    }
+
+    function onNewAssetCatChange() {
+      const cat = document.getElementById("na-cat").value;
+      const symInp = document.getElementById("na-sym");
+      if (cat === "hisse") {
+        symInp.setAttribute("list", "bist-datalist");
+        symInp.placeholder = "Örn: ASELS, THYAO, TUPRS";
+      } else {
+        symInp.removeAttribute("list");
+        symInp.placeholder = cat === "emtia" ? "Örn: GRAM ALTIN" : (cat === "doviz" ? "Örn: USD, EUR" : "Sembol yaz");
+      }
+      onNewAssetSymInput();
+    }
+
+    function onNewAssetSymInput() {
+      const cat = document.getElementById("na-cat")?.value;
+      const sym = (document.getElementById("na-sym")?.value || "").trim().toUpperCase();
+      const statusEl = document.getElementById("na-sym-status");
+      const nameEl = document.getElementById("na-name");
+      if (!statusEl) return;
+
+      if (!sym) {
+        statusEl.className = "xs muted";
+        statusEl.textContent = "Hisse seçerken listeden seçebilir veya Doğrula butonuna basabilirsin.";
+        return;
+      }
+      if (cat === "hisse") {
+        if (BIST_STOCKS[sym]) {
+          statusEl.className = "xs pos";
+          statusEl.textContent = `✅ Doğrulandı (BIST): ${BIST_STOCKS[sym]} — Canlı fiyat için "Doğrula & Çek" butonuna bas.`;
+          if (nameEl && !nameEl.value.trim()) nameEl.value = BIST_STOCKS[sym];
+        } else {
+          statusEl.className = "xs";
+          statusEl.style.color = "var(--accent)";
+          statusEl.textContent = `⚠️ "${sym}" popüler BIST listesinde yok. Yazımını kontrol et veya "Doğrula & Çek" ile sorgula.`;
+        }
+      } else {
+        statusEl.className = "xs muted";
+        statusEl.style.color = "";
+        statusEl.textContent = `"Doğrula & Çek" ile güncel fiyatı çekebilirsin.`;
+      }
+    }
+
+    function mapToYahooSymbol(cat, sym) {
+      const s = (sym || "").trim().toUpperCase();
+      if (cat === "hisse") return s.endsWith(".IS") ? s : s + ".IS";
+      if (s === "USD" || s === "US DOLLAR") return "USDTRY=X";
+      if (s === "EUR" || s === "EURO") return "EURTRY=X";
+      if (s === "GBP") return "GBPTRY=X";
+      if (cat === "kripto" && !s.includes("-")) return s + "-USD";
+      return s;
+    }
+
+    async function verifyAndFetchSymbol() {
+      const cat = document.getElementById("na-cat").value;
+      const sym = (document.getElementById("na-sym").value || "").trim().toUpperCase();
+      const statusEl = document.getElementById("na-sym-status");
+      const nameEl = document.getElementById("na-name");
+      const curEl = document.getElementById("na-cur");
+      const priceEl = document.getElementById("na-price");
+
+      if (!sym) { showToast("Önce bir sembol yaz (Örn: ASELS)."); return; }
+
+      // Quick local rate match for GRAM ALTIN / USD / EUR
+      if (sym === "GRAM ALTIN" && state.rates.gram > 0) {
+        if (nameEl && !nameEl.value) nameEl.value = "Gram Altın";
+        curEl.value = state.rates.gram;
+        if (!priceEl.value) priceEl.value = state.rates.gram;
+        statusEl.className = "xs pos";
+        statusEl.textContent = `✅ Gram Altın güncel kuru çekildi: ₺${fmtNum(state.rates.gram, 2)}`;
+        return;
+      }
+
+      if (!driveCfg.url) {
+        statusEl.className = "xs neg";
+        statusEl.textContent = "Canlı doğrulama ve fiyat çekme için Ayarlar'dan Google Apps Script URL'sini bağlamalısın.";
+        showToast("Önce Ayarlar'dan Apps Script bağlantısını yap.");
+        return;
+      }
+
+      const btn = document.getElementById("btn-verify-sym");
+      btn.disabled = true;
+      btn.textContent = "⏳...";
+      statusEl.className = "xs muted";
+      statusEl.textContent = `${sym} canlı piyasadan doğrulanıyor...`;
+
+      try {
+        const ySym = mapToYahooSymbol(cat, sym);
+        const res = await fetch(`${driveCfg.url}?action=quote&symbol=${encodeURIComponent(ySym)}`);
+        const json = await res.json();
+        if (json && json.ok && json.price > 0) {
+          let finalPrice = Number(json.price);
+          if (cat === "kripto" && ySym.endsWith("-USD") && state.rates.usd > 0) {
+            finalPrice = finalPrice * state.rates.usd;
+          }
+          curEl.value = finalPrice.toFixed(2);
+          if (!priceEl.value) priceEl.value = finalPrice.toFixed(2);
+          if (nameEl && (!nameEl.value.trim() || nameEl.value === sym)) {
+            nameEl.value = BIST_STOCKS[sym] || json.name || sym;
+          }
+          statusEl.className = "xs pos";
+          statusEl.textContent = `✅ Doğrulandı: ${BIST_STOCKS[sym] || json.name || sym} — Canlı Fiyat: ₺${fmtNum(finalPrice, 2)}`;
+          showToast(`${sym} doğrulandı ve fiyatı çekildi!`);
+        } else {
+          statusEl.className = "xs neg";
+          statusEl.textContent = `❌ "${sym}" bulunamadı. Kodu yanlış yazmış olabilirsin (veya Apps Script kodunu güncelle).`;
+          showToast("Hisse bulunamadı veya Apps Script güncel değil.");
+        }
+      } catch (e) {
+        statusEl.className = "xs neg";
+        statusEl.textContent = "⚠️ Canlı fiyat çekilemedi. Apps Script kodunu Ayarlar > Kurulum Kodu'ndan güncelle.";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔍 Doğrula & Çek";
+      }
+    }
+
+    async function refreshAllLivePrices() {
+      const btn = document.getElementById("btn-live-refresh");
+      if (!driveCfg.url) {
+        showToast("Canlı fiyat çekmek için Ayarlar'dan Google Apps Script linkini bağla.");
+        switchTab("settings");
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ Çekiliyor..."; }
+
+      try {
+        const ySet = new Set(["USDTRY=X", "EURTRY=X", "GC=F"]);
+        const assetMap = [];
+        state.assets.forEach(a => {
+          if (a.symbol === "GRAM ALTIN") return;
+          const ySym = mapToYahooSymbol(a.category, a.symbol);
+          ySet.add(ySym);
+          assetMap.push({ asset: a, ySym });
+        });
+
+        const url = `${driveCfg.url}?action=quotes&symbols=${encodeURIComponent(Array.from(ySet).join(","))}`;
+        const res = await fetch(url);
+        const json = await res.json();
+
+        if (!json || !json.ok || !json.quotes) {
+          throw new Error("Apps Script yanıtı eski sürümde. Ayarlar > Kurulum Kodu'ndan güncelle.");
+        }
+
+        const q = json.quotes;
+        if (q["USDTRY=X"]?.price) state.rates.usd = Number(q["USDTRY=X"].price);
+        if (q["EURTRY=X"]?.price) state.rates.eur = Number(q["EURTRY=X"].price);
+        if (q["GC=F"]?.price) {
+          state.rates.ons = Number(q["GC=F"].price);
+          if (state.rates.usd > 0) {
+            state.rates.gram = Number(((state.rates.ons / 31.1034768) * state.rates.usd).toFixed(2));
+          }
+        }
+
+        let updatedCount = 0;
+        state.assets.forEach(a => {
+          if (a.symbol === "GRAM ALTIN" && state.rates.gram > 0) {
+            a.currentPrice = state.rates.gram;
+            updatedCount++;
+          }
+        });
+        assetMap.forEach(({ asset, ySym }) => {
+          if (q[ySym]?.price > 0) {
+            let p = Number(q[ySym].price);
+            if (asset.category === "kripto" && ySym.endsWith("-USD") && state.rates.usd > 0) {
+              p = p * state.rates.usd;
+            }
+            asset.currentPrice = Number(p.toFixed(2));
+            updatedCount++;
+          }
+        });
+
+        saveState();
+        showToast(`✅ Kurlar ve ${updatedCount} varlığın canlı fiyatı güncellendi!`);
+      } catch (e) {
+        showToast("Hata: " + e.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "🔄 Canlı Çek"; }
+      }
     }
 
     function submitNewAsset() {
@@ -2195,8 +2407,46 @@ function getOrCreateFile_() {
   return DriveApp.createFile(FILE_NAME, '{}', MimeType.PLAIN_TEXT);
 }
 
+function fetchYahooQuote_(symbol) {
+  const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(symbol) + '?interval=1d&range=1d';
+  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (res.getResponseCode() !== 200) return null;
+  const json = JSON.parse(res.getContentText());
+  const meta = json && json.chart && json.chart.result && json.chart.result[0] && json.chart.result[0].meta;
+  if (!meta || !meta.regularMarketPrice) return null;
+  return {
+    symbol: symbol,
+    name: meta.shortName || meta.longName || symbol,
+    price: meta.regularMarketPrice,
+    currency: meta.currency || 'TRY'
+  };
+}
+
 function doGet(e) {
   try {
+    const params = (e && e.parameter) ? e.parameter : {};
+    if (params.action === 'quote' && params.symbol) {
+      const q = fetchYahooQuote_(params.symbol);
+      if (!q) {
+        return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'Sembol bulunamadı' }))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      return ContentService.createTextOutput(JSON.stringify({ ok: true, ...q }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    if (params.action === 'quotes' && params.symbols) {
+      const list = params.symbols.split(',').map(s => s.trim()).filter(Boolean);
+      const quotes = {};
+      list.forEach(sym => {
+        try {
+          const q = fetchYahooQuote_(sym);
+          if (q) quotes[sym] = q;
+        } catch (err) {}
+      });
+      return ContentService.createTextOutput(JSON.stringify({ ok: true, quotes: quotes }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     const file = getOrCreateFile_();
     const content = file.getBlob().getDataAsString('UTF-8') || '{}';
     return ContentService
