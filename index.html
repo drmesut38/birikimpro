@@ -2373,7 +2373,7 @@
       if (!asset) return;
       const s = computeAssetStats(asset);
       const catInfo = ASSET_CATEGORIES[asset.category] || ASSET_CATEGORIES.hisse;
-      const lotsSorted = (asset.lots || []).map((l, idx) => ({ l, idx })).sort((a, b) => ((b.l.createdAt || 0) - (a.l.createdAt || 0)) || (b.idx - a.idx)).map(x => x.l);
+      const lotsSorted = (asset.lots || []).map((l, idx) => ({ l, idx })).sort((a, b) => (b.l.date || "").localeCompare(a.l.date || "") || ((b.l.createdAt || 0) - (a.l.createdAt || 0)) || (b.idx - a.idx)).map(x => x.l);
 
       openModal(`${catInfo.icon} ${asset.symbol} — Detay`, `
         <div class="grid-2" style="margin-bottom:10px;">
