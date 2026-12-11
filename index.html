@@ -473,6 +473,38 @@
     .divider { height: 1px; background: var(--border); margin: 12px 0; }
     .flex-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .flex-gap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    /* Custom Autocomplete Dropdown */
+    .ac-wrap { position: relative; }
+    .ac-list {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0; right: 0;
+      z-index: 80;
+      background: var(--card-2);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      max-height: 220px;
+      overflow-y: auto;
+      display: none;
+    }
+    .ac-list.open { display: block; }
+    .ac-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 11px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    .ac-item:last-child { border-bottom: none; }
+    .ac-item:hover, .ac-item:active { background: var(--accent-soft); }
+    .ac-item-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .ac-item-sym { font-weight: 800; font-size: 13px; color: var(--text); }
+    .ac-item-name { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   </style>
 </head>
 <body>
@@ -863,6 +895,44 @@
       if (s.includes("GRAM") || s === "GA" || s === "HAS ALTIN") return Number(gramPrice.toFixed(2));
       return 0;
     }
+
+    const EXTRA_SUGGESTIONS = [
+      { sym: "USD", name: "Amerikan Doları (US Dollar)", cat: "doviz", keywords: "dolar usd american" },
+      { sym: "EUR", name: "Euro (Avro)", cat: "doviz", keywords: "euro avro eur" },
+      { sym: "GBP", name: "İngiliz Sterlini", cat: "doviz", keywords: "sterlin pound gbp" },
+      { sym: "CHF", name: "İsviçre Frangı", cat: "doviz", keywords: "frank isvicre chf" },
+      { sym: "BTC", name: "Bitcoin", cat: "kripto", keywords: "bitcoin btc kripto" },
+      { sym: "ETH", name: "Ethereum", cat: "kripto", keywords: "ethereum eth kripto" },
+      { sym: "SOL", name: "Solana", cat: "kripto", keywords: "solana sol kripto" },
+      { sym: "USDT", name: "Tether (USDT)", cat: "kripto", keywords: "tether usdt kripto" },
+      { sym: "AVAX", name: "Avalanche", cat: "kripto", keywords: "avalanche avax kripto" },
+      { sym: "XRP", name: "Ripple (XRP)", cat: "kripto", keywords: "ripple xrp kripto" }
+    ];
+
+    function normTR(str) {
+      return String(str || "")
+        .replace(/İ/g, "i").replace(/I/g, "i").replace(/ı/g, "i")
+        .replace(/Ğ/g, "g").replace(/ğ/g, "g")
+        .replace(/Ü/g, "u").replace(/ü/g, "u")
+        .replace(/Ş/g, "s").replace(/ş/g, "s")
+        .replace(/Ö/g, "o").replace(/ö/g, "o")
+        .replace(/Ç/g, "c").replace(/ç/g, "c")
+        .toLowerCase().trim();
+    }
+
+    function getAllAssetSuggestions() {
+      const list = [];
+      Object.entries(EMTIA_PRESETS).forEach(([sym, info]) => {
+        list.push({ sym, name: info.name, cat: "emtia", keywords: `${sym} ${info.name} altin emtia bilezik` });
+      });
+      EXTRA_SUGGESTIONS.forEach(item => list.push(item));
+      Object.entries(BIST_STOCKS).forEach(([sym, name]) => {
+        list.push({ sym, name, cat: "hisse", keywords: `${sym} ${name} hisse bist` });
+      });
+      return list;
+    }
+
+    const ALL_ASSET_SUGGESTIONS = getAllAssetSuggestions();
 
     const BUDGET_CATEGORIES = {
       income: ["Maaş", "Ek Gelir", "Temettü / Faiz", "Prim", "Diğer Gelir"],
@@ -1715,29 +1785,21 @@
     }
 
     function openNewAssetModal() {
-      const datalistOpts = Object.entries(BIST_STOCKS)
-        .map(([k, v]) => `<option value="${k}">${k} — ${v}</option>`)
-        .join("");
-      const emtiaOpts = Object.entries(EMTIA_PRESETS)
-        .map(([k, v]) => `<option value="${k}">${k} — ${v.name}</option>`)
-        .join("");
-
       openModal("Yeni Varlık / Alım Ekle", `
-        <datalist id="bist-datalist">${datalistOpts}</datalist>
-        <datalist id="emtia-datalist">${emtiaOpts}</datalist>
         <div class="field">
           <label>Varlık Türü</label>
           <select id="na-cat" onchange="onNewAssetCatChange()">
             ${Object.entries(ASSET_CATEGORIES).map(([k, v]) => `<option value="${k}">${v.icon} ${v.label}</option>`).join("")}
           </select>
         </div>
-        <div class="field">
-          <label>Sembol / Kod</label>
+        <div class="field ac-wrap">
+          <label>Sembol / Varlık Ara (Örn: gra, 22, usd, asels...)</label>
           <div class="flex-gap">
-            <input id="na-sym" list="bist-datalist" class="input" style="flex:1; text-transform:uppercase;" placeholder="Örn: ASELS, THYAO, GRAM ALTIN" oninput="onNewAssetSymInput()" />
+            <input id="na-sym" autocomplete="off" class="input" style="flex:1; text-transform:uppercase;" placeholder="Yazmaya başla: gra, asels, usd..." oninput="onNewAssetSymInput(true)" onfocus="onNewAssetSymInput(true)" />
             <button type="button" class="btn btn-blue btn-sm" id="btn-verify-sym" onclick="verifyAndFetchSymbol()">🔍 Doğrula & Çek</button>
           </div>
-          <div id="na-sym-status" class="xs muted" style="margin-top:5px;">Hisse seçerken listeden seçebilir veya Doğrula butonuna basabilirsin.</div>
+          <div id="na-ac-list" class="ac-list"></div>
+          <div id="na-sym-status" class="xs muted" style="margin-top:5px;">Yazdıkça otomatik öneri çıkar; seçtiğinde tür ve ad otomatik dolar.</div>
         </div>
         <div class="field"><label>Açıklama / Şirket Adı</label><input id="na-name" class="input" placeholder="Otomatik dolar veya manuel yaz" /></div>
         <div class="grid-2">
@@ -1756,39 +1818,144 @@
         <div class="field"><label>Not</label><input id="na-note" class="input" placeholder="Opsiyonel not..." /></div>
         <button class="btn btn-primary btn-block" onclick="submitNewAsset()">Kaydet</button>
       `);
+
+      // Close autocomplete when clicking outside
+      setTimeout(() => {
+        const sheet = document.getElementById("modal-sheet");
+        if (sheet && !sheet._acBound) {
+          sheet._acBound = true;
+          sheet.addEventListener("click", (ev) => {
+            if (!ev.target.closest(".ac-wrap")) {
+              const ac = document.getElementById("na-ac-list");
+              if (ac) ac.classList.remove("open");
+            }
+          });
+        }
+      }, 0);
     }
 
     function onNewAssetCatChange() {
       const cat = document.getElementById("na-cat").value;
       const symInp = document.getElementById("na-sym");
-      if (cat === "hisse") {
-        symInp.setAttribute("list", "bist-datalist");
-        symInp.placeholder = "Örn: ASELS, THYAO, TUPRS";
-      } else if (cat === "emtia") {
-        symInp.setAttribute("list", "emtia-datalist");
-        symInp.placeholder = "Örn: GRAM ALTIN, 22 AYAR, ÇEYREK ALTIN";
-      } else {
-        symInp.removeAttribute("list");
-        symInp.placeholder = cat === "doviz" ? "Örn: USD, EUR" : "Sembol yaz";
-      }
-      onNewAssetSymInput();
+      if (cat === "hisse") symInp.placeholder = "Örn: ASELS, THYAO, TUPRS";
+      else if (cat === "emtia") symInp.placeholder = "Örn: GRAM ALTIN, 22 AYAR, ÇEYREK";
+      else if (cat === "doviz") symInp.placeholder = "Örn: USD, EUR, GBP";
+      else if (cat === "kripto") symInp.placeholder = "Örn: BTC, ETH, SOL";
+      else symInp.placeholder = "Sembol veya fon kodu yaz";
+      onNewAssetSymInput(false);
     }
 
-    function onNewAssetSymInput() {
+    function renderAssetSuggestions(rawQuery) {
+      const acEl = document.getElementById("na-ac-list");
+      const cat = document.getElementById("na-cat")?.value || "hisse";
+      if (!acEl) return;
+
+      const q = normTR(rawQuery);
+      let matches = [];
+
+      if (!q) {
+        // Show top suggestions for currently selected category first
+        matches = ALL_ASSET_SUGGESTIONS.filter(item => item.cat === cat).slice(0, 6);
+        if (matches.length < 4) {
+          matches = matches.concat(ALL_ASSET_SUGGESTIONS.filter(item => item.cat !== cat).slice(0, 6 - matches.length));
+        }
+      } else {
+        // Search across ALL categories so typing "gra" always finds GRAM ALTIN even if category was "Hisse"
+        matches = ALL_ASSET_SUGGESTIONS
+          .map(item => {
+            const nSym = normTR(item.sym);
+            const nName = normTR(item.name);
+            const nKey = normTR(item.keywords);
+            let score = 0;
+            if (nSym === q) score = 100;
+            else if (nSym.startsWith(q)) score = 80;
+            else if (nName.startsWith(q)) score = 65;
+            else if (nSym.includes(q)) score = 50;
+            else if (nName.includes(q)) score = 40;
+            else if (nKey.includes(q)) score = 25;
+            if (score > 0 && item.cat === cat) score += 5;
+            return { item, score };
+          })
+          .filter(x => x.score > 0)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 8)
+          .map(x => x.item);
+      }
+
+      if (!matches.length) {
+        acEl.classList.remove("open");
+        acEl.innerHTML = "";
+        return;
+      }
+
+      acEl.innerHTML = matches.map(m => {
+        const cInfo = ASSET_CATEGORIES[m.cat] || ASSET_CATEGORIES.hisse;
+        return `
+          <div class="ac-item" onclick="selectAssetSuggestion('${escapeAttr(m.sym)}', '${escapeAttr(m.name)}', '${escapeAttr(m.cat)}')">
+            <div class="ac-item-left">
+              <span style="font-size:16px;">${cInfo.icon}</span>
+              <div style="min-width:0;">
+                <div class="ac-item-sym">${escapeHTML(m.sym)}</div>
+                <div class="ac-item-name">${escapeHTML(m.name)}</div>
+              </div>
+            </div>
+            <span class="badge blue" style="font-size:10px;">${cInfo.label}</span>
+          </div>
+        `;
+      }).join("");
+      acEl.classList.add("open");
+    }
+
+    function selectAssetSuggestion(sym, name, cat) {
+      const catEl = document.getElementById("na-cat");
+      const symEl = document.getElementById("na-sym");
+      const nameEl = document.getElementById("na-name");
+      const acEl = document.getElementById("na-ac-list");
+      const curEl = document.getElementById("na-cur");
+
+      if (catEl) catEl.value = cat;
+      if (symEl) symEl.value = sym;
+      if (nameEl) nameEl.value = name;
+      if (acEl) acEl.classList.remove("open");
+
+      // Immediate local price preview if available
+      if (cat === "emtia") {
+        const p = getEmtiaPriceFromGram(sym, state.rates.gram);
+        if (p > 0 && curEl) curEl.value = p.toFixed(2);
+      } else if (cat === "doviz") {
+        if (sym === "USD" && state.rates.usd > 0 && curEl) curEl.value = state.rates.usd.toFixed(2);
+        if (sym === "EUR" && state.rates.eur > 0 && curEl) curEl.value = state.rates.eur.toFixed(2);
+      }
+
+      onNewAssetSymInput(false);
+
+      // If Drive/Apps Script is connected, auto-fetch live price right away
+      if (driveCfg.url) {
+        verifyAndFetchSymbol();
+      }
+    }
+
+    function onNewAssetSymInput(showDropdown = false) {
       const cat = document.getElementById("na-cat")?.value;
       const sym = (document.getElementById("na-sym")?.value || "").trim().toUpperCase();
       const statusEl = document.getElementById("na-sym-status");
       const nameEl = document.getElementById("na-name");
+
+      if (showDropdown) {
+        renderAssetSuggestions(sym);
+      }
       if (!statusEl) return;
 
       if (!sym) {
         statusEl.className = "xs muted";
-        statusEl.textContent = "Hisse seçerken listeden seçebilir veya Doğrula butonuna basabilirsin.";
+        statusEl.style.color = "";
+        statusEl.textContent = "Yazdıkça otomatik öneri çıkar; seçtiğinde tür ve ad otomatik dolar.";
         return;
       }
       if (cat === "hisse") {
         if (BIST_STOCKS[sym]) {
           statusEl.className = "xs pos";
+          statusEl.style.color = "";
           statusEl.textContent = `✅ Doğrulandı (BIST): ${BIST_STOCKS[sym]} — Canlı fiyat için "Doğrula & Çek" butonuna bas.`;
           if (nameEl && !nameEl.value.trim()) nameEl.value = BIST_STOCKS[sym];
         } else {
@@ -1801,12 +1968,12 @@
         if (p > 0) {
           statusEl.className = "xs pos";
           statusEl.style.color = "";
-          statusEl.textContent = `✅ Tanındı: ${EMTIA_PRESETS[sym]?.name || sym} — Güncel kurdan hesaplanan: ₺${fmtNum(p, 2)}`;
+          statusEl.textContent = `✅ Tanındı: ${EMTIA_PRESETS[sym]?.name || sym} — Güncel kurdan: ₺${fmtNum(p, 2)}`;
           if (nameEl && !nameEl.value.trim() && EMTIA_PRESETS[sym]) nameEl.value = EMTIA_PRESETS[sym].name;
         } else {
           statusEl.className = "xs muted";
           statusEl.style.color = "";
-          statusEl.textContent = `Listeden seçebilirsin: GRAM ALTIN, 22 AYAR, ÇEYREK ALTIN vb.`;
+          statusEl.textContent = `Öneri listesinden GRAM ALTIN, 22 AYAR, ÇEYREK ALTIN seçebilirsin.`;
         }
       } else {
         statusEl.className = "xs muted";
