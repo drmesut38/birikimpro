@@ -472,7 +472,13 @@
 
     /* SVG Charts */
     .chart-wrap { width: 100%; overflow: hidden; }
-    svg.line-chart { width: 100%; height: 135px; display: block; }
+    svg.line-chart { width: 100%; height: 150px; display: block; touch-action: none; }
+    .chart-readout {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 7px 10px; margin-bottom: 6px;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 10px; font-size: 12px;
+    }
     .loc-row {
       display: flex; align-items: center; justify-content: space-between;
       gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border);
@@ -598,7 +604,10 @@
       <section class="card">
         <div class="card-header">
           <div class="card-title">📈 Portföy Geçmişi</div>
-          <button class="btn btn-secondary btn-sm" onclick="savePortfolioSnapshot()">+ Bugünü Kaydet</button>
+          <div class="flex-gap" style="gap:6px;">
+            <button class="btn btn-secondary btn-sm" style="padding:4px 8px; font-size:11px;" title="Alım tarihlerinden yeniden hesapla" onclick="rebuildHistoryFromLots()">🔄 Hesapla</button>
+            <button class="btn btn-secondary btn-sm" style="padding:4px 8px; font-size:11px;" onclick="savePortfolioSnapshot()">+ Kaydet</button>
+          </div>
         </div>
         <div class="chart-wrap" id="history-chart"></div>
       </section>
@@ -1091,8 +1100,18 @@
       localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg));
     }
 
+    function upsertTodayHistorySnapshot() {
+      const s = computePortfolioSummary();
+      const t = todayISO();
+      state.history = state.history || [];
+      const idx = state.history.findIndex(h => h.date === t);
+      if (idx >= 0) state.history[idx].totalTRY = s.totalValue;
+      else state.history.push({ date: t, totalTRY: s.totalValue });
+    }
+
     function saveState(skipCloud) {
       state.updatedAt = Date.now();
+      upsertTodayHistorySnapshot();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       renderAll();
       if (!skipCloud && driveCfg.autoSync && driveCfg.url) {
@@ -1436,14 +1455,143 @@
       document.getElementById("home-savings-bar").style.width = `${Math.min(100, saveRate)}%`;
     }
 
-    function renderHistoryChart(currentVal) {
-      const el = document.getElementById("history-chart");
-      const pts = (state.history || []).slice().sort((a, b) => a.date.localeCompare(b.date));
-      if (pts.length < 2) {
-        el.innerHTML = `<div class="small muted">Grafik için en az 2 tarih kaydı gerekli. "+ Bugünü Kaydet" butonuna basabilirsin.</div>`;
+    function buildHistorySeriesFromLots() {
+      // Collect all unique dates from asset lots & deposit starts/movements
+      const dateSet = new Set();
+      state.assets.forEach(a => (a.lots || []).forEach(l => { if (l.date) dateSet.add(l.date); }));
+      state.deposits.forEach(d => {
+        if (d.startDate) dateSet.add(d.startDate);
+        (d.movements || []).forEach(m => { if (m.date) dateSet.add(m.date); });
+      });
+      const today = todayISO();
+      dateSet.add(today);
+
+      const sortedDates = Array.from(dateSet).filter(d => d <= today).sort();
+      if (!sortedDates.length) return [];
+
+      // For each date, compute cumulative invested/value of assets up to that date + deposits active on that date
+      const points = sortedDates.map(dt => {
+        if (dt === today) {
+          return { date: dt, totalTRY: computePortfolioSummary().totalValue, source: "live" };
+        }
+        let total = 0;
+        // Assets: quantity held up to dt * last known price up to dt (or avg cost up to dt)
+        state.assets.forEach(a => {
+          const lotsUpTo = (a.lots || []).filter(l => (l.date || "") <= dt).sort((x, y) => (x.date || "").localeCompare(y.date || ""));
+          let qty = 0, lastPrice = 0;
+          lotsUpTo.forEach(l => {
+            const q = Number(l.qty) || 0;
+            const p = Number(l.price) || 0;
+            if (p > 0) lastPrice = p;
+            if (l.type === "sell") qty = Math.max(0, qty - q);
+            else qty += q;
+          });
+          if (qty > 0) {
+            const px = lastPrice > 0 ? lastPrice : (Number(a.currentPrice) || 0);
+            total += qty * px;
+          }
+        });
+
+        // Deposits active on dt
+        state.deposits.forEach(d => {
+          if (d.startDate && d.startDate <= dt) {
+            let bal = Number(d.principal) || 0;
+            if (d.type === "daily") {
+              (d.movements || []).filter(m => (m.date || "") <= dt).forEach(m => {
+                bal = Math.max(0, bal + (m.type === "withdraw" ? -(Number(m.amount) || 0) : (Number(m.amount) || 0)));
+              });
+            }
+            total += bal;
+          }
+        });
+        return { date: dt, totalTRY: total, source: "calc" };
+      });
+
+      return points;
+    }
+
+    function rebuildHistoryFromLots() {
+      const pts = buildHistorySeriesFromLots();
+      if (!pts.length) {
+        showToast("Hesaplanacak alım/mevduat tarihi bulunamadı.");
         return;
       }
-      const w = 440, h = 130, padX = 12, padY = 16;
+      state.history = pts.map(p => ({ date: p.date, totalTRY: Number(p.totalTRY.toFixed(2)) }));
+      saveState();
+      showToast(`Portföy geçmişi ${pts.length} tarih için yeniden hesaplandı!`);
+    }
+
+    let _chartCoords = [];
+    let _chartFirstVal = 0;
+
+    function updateChartReadout(idx) {
+      const c = _chartCoords[idx];
+      if (!c) return;
+      const dateEl = document.getElementById("chart-rd-date");
+      const valEl = document.getElementById("chart-rd-val");
+      const pctEl = document.getElementById("chart-rd-pct");
+      const guide = document.getElementById("chart-guide-line");
+      const dot = document.getElementById("chart-active-dot");
+
+      if (dateEl) dateEl.textContent = c.date;
+      if (valEl) valEl.textContent = fmtMoney(c.totalTRY);
+      if (pctEl) {
+        const diff = _chartFirstVal > 0 ? ((c.totalTRY - _chartFirstVal) / _chartFirstVal) * 100 : 0;
+        pctEl.className = "xs num " + (diff >= 0 ? "pos" : "neg");
+        pctEl.style.fontWeight = "700";
+        pctEl.textContent = fmtPct(diff);
+      }
+      if (guide) {
+        guide.setAttribute("x1", c.x.toFixed(1));
+        guide.setAttribute("x2", c.x.toFixed(1));
+        guide.style.opacity = "1";
+      }
+      if (dot) {
+        dot.setAttribute("cx", c.x.toFixed(1));
+        dot.setAttribute("cy", c.y.toFixed(1));
+        dot.style.opacity = "1";
+      }
+    }
+
+    function handleChartPointer(ev) {
+      const svg = document.getElementById("history-svg");
+      if (!svg || !_chartCoords.length) return;
+      const rect = svg.getBoundingClientRect();
+      const clientX = ev.touches ? ev.touches[0].clientX : ev.clientX;
+      const relX = ((clientX - rect.left) / Math.max(1, rect.width)) * 440;
+      let bestIdx = 0, bestDist = Infinity;
+      _chartCoords.forEach((c, i) => {
+        const d = Math.abs(c.x - relX);
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+      });
+      updateChartReadout(bestIdx);
+    }
+
+    function renderHistoryChart(currentVal) {
+      const el = document.getElementById("history-chart");
+      // Merge saved history with today's live value
+      const mapByDate = {};
+      (state.history || []).forEach(h => {
+        if (h.date) mapByDate[h.date] = Number(h.totalTRY) || 0;
+      });
+      mapByDate[todayISO()] = currentVal;
+
+      let pts = Object.entries(mapByDate)
+        .map(([date, totalTRY]) => ({ date, totalTRY }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      if (pts.length < 2) {
+        // Auto-build from lots if user has fewer than 2 points
+        const autoPts = buildHistorySeriesFromLots();
+        if (autoPts.length >= 2) pts = autoPts;
+      }
+
+      if (pts.length < 2) {
+        el.innerHTML = `<div class="small muted">Grafik için en az 2 tarih kaydı gerekli. Varlık ekledikçe veya "🔄 Hesapla" butonuna bastıkça grafik oluşur.</div>`;
+        return;
+      }
+
+      const w = 440, h = 145, padX = 14, padY = 18;
       const vals = pts.map(p => Number(p.totalTRY) || 0);
       const minV = Math.min(...vals) * 0.985;
       const maxV = Math.max(...vals) * 1.015;
@@ -1455,19 +1603,30 @@
         return { x, y, ...p };
       });
 
+      _chartCoords = coords;
+      _chartFirstVal = pts[0].totalTRY;
+
       const linePath = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
       const areaPath = `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${h - 4} L${coords[0].x.toFixed(1)},${h - 4} Z`;
 
-      const first = pts[0].totalTRY;
-      const last = pts[pts.length - 1].totalTRY;
-      const diffPct = first > 0 ? ((last - first) / first) * 100 : 0;
+      const last = coords[coords.length - 1];
+      const diffPct = _chartFirstVal > 0 ? ((last.totalTRY - _chartFirstVal) / _chartFirstVal) * 100 : 0;
 
       el.innerHTML = `
-        <div class="flex-between xs muted" style="margin-bottom:4px;">
-          <span>${pts[0].date} → ${pts[pts.length - 1].date}</span>
-          <span class="${diffPct >= 0 ? 'pos' : 'neg'} num" style="font-weight:700;">${fmtPct(diffPct)}</span>
+        <div class="chart-readout">
+          <div>
+            <div class="xs muted">Seçili Tarih (Üzerine gel / dokun)</div>
+            <strong id="chart-rd-date" class="num">${last.date}</strong>
+          </div>
+          <div style="text-align:right;">
+            <div id="chart-rd-val" class="num" style="font-weight:800; font-size:14px;">${fmtMoney(last.totalTRY)}</div>
+            <div id="chart-rd-pct" class="xs num ${diffPct >= 0 ? 'pos' : 'neg'}" style="font-weight:700;">${fmtPct(diffPct)}</div>
+          </div>
         </div>
-        <svg class="line-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <svg id="history-svg" class="line-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"
+             onmousemove="handleChartPointer(event)"
+             ontouchstart="handleChartPointer(event)"
+             ontouchmove="handleChartPointer(event)">
           <defs>
             <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="#f5c542" stop-opacity="0.32"/>
@@ -1476,8 +1635,14 @@
           </defs>
           <path d="${areaPath}" fill="url(#areaGrad)" />
           <path d="${linePath}" fill="none" stroke="#f5c542" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
-          ${coords.map(c => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.5" fill="#f5c542" />`).join("")}
+          <line id="chart-guide-line" x1="${last.x.toFixed(1)}" y1="8" x2="${last.x.toFixed(1)}" y2="${h - 4}" stroke="rgba(245,197,66,0.45)" stroke-width="1.2" stroke-dasharray="3,3" />
+          ${coords.map((c, i) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.5" fill="#f5c542" style="cursor:pointer;" onmouseenter="updateChartReadout(${i})" onclick="updateChartReadout(${i})" />`).join("")}
+          <circle id="chart-active-dot" cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="6" fill="#f5c542" stroke="#0b0f17" stroke-width="2" />
         </svg>
+        <div class="flex-between xs muted" style="margin-top:4px;">
+          <span>${pts[0].date}</span>
+          <span>${pts[pts.length - 1].date}</span>
+        </div>
       `;
     }
 
@@ -2549,36 +2714,70 @@
     function openDailyMoveModal(depId) {
       const d = state.deposits.find(x => x.id === depId);
       if (!d) return;
-      openModal(`${d.name} — Para Ekle / Çek`, `
+      const s = computeDepositStats(d);
+      openModal(`${d.name} — Bakiye / Hareket`, `
+        <div class="mini-stat" style="margin-bottom:10px;">
+          <div class="lbl">Mevcut Hesaplanan Bakiye</div>
+          <div class="val num">${fmtMoney(s.currentValue, true)}</div>
+        </div>
         <div class="field">
-          <label>İşlem</label>
-          <select id="dm-type">
-            <option value="deposit">Para Ekle (+)</option>
-            <option value="withdraw">Para Çek (−)</option>
+          <label>İşlem Türü</label>
+          <select id="dm-type" onchange="onDmTypeChange()">
+            <option value="set">🎯 Güncel Bakiyeyi Eşitle (Başlangıç tarihini bozmadan)</option>
+            <option value="deposit">➕ Para Ekle</option>
+            <option value="withdraw">➖ Para Çek</option>
           </select>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Tutar (₺)</label><input id="dm-amt" type="number" step="any" class="input" placeholder="0" /></div>
+          <div class="field"><label id="dm-amt-lbl">Bankadaki Güncel Bakiye (₺)</label><input id="dm-amt" type="number" step="any" class="input" value="${s.currentValue.toFixed(2)}" /></div>
           <div class="field"><label>Tarih</label><input id="dm-date" type="date" class="input" value="${todayISO()}" /></div>
         </div>
+        <div class="xs muted" style="margin-bottom:10px;">"Güncel Bakiyeyi Eşitle" seçtiğinde aradaki farkı otomatik olarak bugüne ekleme/çıkarma olarak işler; başlangıç tarihin ve geçmiş grafiğin bozulmaz.</div>
         <button class="btn btn-primary btn-block" onclick="submitDailyMove('${d.id}')">İşlemi Kaydet</button>
       `);
+    }
+
+    function onDmTypeChange() {
+      const t = document.getElementById("dm-type").value;
+      const lbl = document.getElementById("dm-amt-lbl");
+      const inp = document.getElementById("dm-amt");
+      if (t === "set") {
+        lbl.textContent = "Bankadaki Güncel Bakiye (₺)";
+      } else {
+        lbl.textContent = "Tutar (₺)";
+        inp.value = "";
+      }
     }
 
     function submitDailyMove(depId) {
       const d = state.deposits.find(x => x.id === depId);
       const amt = parseFloat(document.getElementById("dm-amt").value);
-      if (!d || !(amt > 0)) { showToast("Geçerli tutar gir."); return; }
+      const type = document.getElementById("dm-type").value;
+      const date = document.getElementById("dm-date").value || todayISO();
+      if (!d || !(amt >= 0)) { showToast("Geçerli tutar gir."); return; }
       d.movements = d.movements || [];
-      d.movements.push({
-        id: uid(),
-        type: document.getElementById("dm-type").value,
-        amount: amt,
-        date: document.getElementById("dm-date").value || todayISO()
-      });
+
+      if (type === "set") {
+        const cur = computeDepositStats(d).currentValue;
+        const diff = amt - cur;
+        if (Math.abs(diff) < 0.01) {
+          closeModal();
+          showToast("Bakiye zaten güncel.");
+          return;
+        }
+        d.movements.push({
+          id: uid(),
+          type: diff > 0 ? "deposit" : "withdraw",
+          amount: Math.abs(diff),
+          date
+        });
+      } else {
+        if (!(amt > 0)) { showToast("Geçerli tutar gir."); return; }
+        d.movements.push({ id: uid(), type, amount: amt, date });
+      }
       saveState();
       closeModal();
-      showToast("Günlük mevduat hareketi işlendi.");
+      showToast("Günlük mevduat bakiyesi güncellendi.");
     }
 
     function deleteDeposit(depId) {
