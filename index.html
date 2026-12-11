@@ -728,6 +728,14 @@
           <label>Google Apps Script Web Uygulaması URL'si</label>
           <input id="drive-url-input" class="input" placeholder="https://script.google.com/macros/s/.../exec" oninput="saveDriveUrl(this.value)" />
         </div>
+        <div class="field">
+          <label>Gizli Anahtar (tüm cihazlarda aynı olmalı)</label>
+          <div class="flex-gap">
+            <input id="drive-key-input" class="input" style="flex:1;" type="password" autocomplete="off" placeholder="Kurulum Kodu'nu açınca otomatik oluşur" oninput="saveDriveKey(this.value)" />
+            <button class="btn btn-secondary btn-sm" onclick="copyDriveKey()">Kopyala</button>
+          </div>
+          <div class="xs muted" style="margin-top:4px;">Anahtar sadece bu cihazda saklanır, sayfanın koduna/GitHub'a girmez.</div>
+        </div>
         <div class="switch-row">
           <div>
             <div style="font-weight:700; font-size:13px;">Otomatik Senkronizasyon</div>
@@ -744,6 +752,7 @@
           <button class="btn btn-blue btn-sm" onclick="pullFromDrive(true)">Drive'dan Çek</button>
         </div>
         <div id="drive-last-sync" class="xs muted" style="margin-top:8px;">Son senkronizasyon: Henüz yapılmadı</div>
+        <button class="btn btn-secondary btn-sm btn-block" style="margin-top:8px;" onclick="restoreSyncBackup()">↩️ Senkron Öncesi Yedeği Geri Yükle</button>
       </section>
 
       <!-- Backup & Export -->
@@ -1088,11 +1097,17 @@
     }
 
     function loadDriveCfg() {
+      const defaults = { url: "", key: "", autoSync: false, lastSync: null, remoteRev: null, dirty: false };
       try {
         const raw = localStorage.getItem(DRIVE_CFG_KEY);
-        return raw ? JSON.parse(raw) : { url: "", autoSync: false, lastSync: null };
+        if (!raw) return defaults;
+        const cfg = Object.assign({}, defaults, JSON.parse(raw));
+        // Eski sürümden geçiş: bu cihazın Drive ile hangi noktada eşit olduğu bilinmiyor.
+        // Güvenli taraf: "gönderilmemiş değişiklik var" say, böylece ilk senkronda sessiz ezme olmaz, sorulur.
+        if (!("remoteRev" in JSON.parse(raw))) cfg.dirty = true;
+        return cfg;
       } catch (e) {
-        return { url: "", autoSync: false, lastSync: null };
+        return defaults;
       }
     }
 
@@ -1113,6 +1128,11 @@
       state.updatedAt = Date.now();
       upsertTodayHistorySnapshot();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (!skipCloud) {
+        _editSeq++;
+        driveCfg.dirty = true;
+        saveDriveCfg();
+      }
       renderAll();
       if (!skipCloud && driveCfg.autoSync && driveCfg.url) {
         scheduleAutoSync();
@@ -1982,15 +2002,20 @@
 
       const urlInput = document.getElementById("drive-url-input");
       if (urlInput && urlInput.value !== (driveCfg.url || "")) urlInput.value = driveCfg.url || "";
+      const keyInput = document.getElementById("drive-key-input");
+      if (keyInput && document.activeElement !== keyInput && keyInput.value !== (driveCfg.key || "")) keyInput.value = driveCfg.key || "";
       const autoToggle = document.getElementById("drive-auto-toggle");
       if (autoToggle) autoToggle.checked = !!driveCfg.autoSync;
       const lastEl = document.getElementById("drive-last-sync");
       if (lastEl) {
-        lastEl.textContent = driveCfg.lastSync
+        lastEl.textContent = (driveCfg.lastSync
           ? `Son senkronizasyon: ${new Date(driveCfg.lastSync).toLocaleString("tr-TR")}`
-          : "Son senkronizasyon: Henüz yapılmadı";
+          : "Son senkronizasyon: Henüz yapılmadı")
+          + (driveCfg.dirty && driveCfg.url ? " • gönderilmemiş değişiklik var" : "");
       }
-      updateSyncBadge(driveCfg.url ? (driveCfg.lastSync ? "ok" : "idle") : "local");
+      if (typeof _conflictPending !== "undefined" && _conflictPending) updateSyncBadge("err", "Çakışma — karar bekliyor");
+      else if (driveCfg.url && !driveCfg.key) updateSyncBadge("err", "Anahtar yok");
+      else updateSyncBadge(driveCfg.url ? (driveCfg.lastSync ? "ok" : "idle") : "local");
     }
 
     function updateSyncBadge(mode, customText) {
@@ -2317,7 +2342,7 @@
         if (driveCfg.url) {
           btn.disabled = true; btn.textContent = "⏳...";
           try {
-            const res = await fetch(`${driveCfg.url}?action=quotes&symbols=${encodeURIComponent("USDTRY=X,GC=F")}`);
+            const res = await fetch(driveRequestUrl({ action: "quotes", symbols: "USDTRY=X,GC=F" }));
             const json = await res.json();
             if (json && json.ok && json.quotes) {
               if (json.quotes["USDTRY=X"]?.price) state.rates.usd = Number(json.quotes["USDTRY=X"].price);
@@ -2357,8 +2382,9 @@
 
       try {
         const ySym = mapToYahooSymbol(cat, sym);
-        const res = await fetch(`${driveCfg.url}?action=quote&symbol=${encodeURIComponent(ySym)}`);
+        const res = await fetch(driveRequestUrl({ action: "quote", symbol: ySym }));
         const json = await res.json();
+        if (json && json.auth === false) throw new Error("Gizli anahtar eşleşmiyor");
         if (json && json.ok && json.price > 0) {
           let finalPrice = Number(json.price);
           if (cat === "kripto" && ySym.endsWith("-USD") && state.rates.usd > 0) {
@@ -2405,9 +2431,9 @@
           assetMap.push({ asset: a, ySym });
         });
 
-        const url = `${driveCfg.url}?action=quotes&symbols=${encodeURIComponent(Array.from(ySet).join(","))}`;
-        const res = await fetch(url);
+        const res = await fetch(driveRequestUrl({ action: "quotes", symbols: Array.from(ySet).join(",") }));
         const json = await res.json();
+        if (json && json.auth === false) throw new Error("Gizli anahtar eşleşmiyor (Ayarlar > Gizli Anahtar).");
 
         if (!json || !json.ok || !json.quotes) {
           throw new Error("Apps Script yanıtı eski sürümde. Ayarlar > Kurulum Kodu'ndan güncelle.");
@@ -3155,8 +3181,36 @@
     // =========================================================================
     // GOOGLE DRIVE SYNC (APPS SCRIPT)
     // =========================================================================
-    const APPS_SCRIPT_CODE = `const FILE_NAME = 'birikimpro_data.json';
+    const APPS_SCRIPT_TEMPLATE = `// BirikimPro Apps Script — v2 (gizli anahtar + çakışma koruması)
+// Bu anahtar uygulamadaki "Gizli Anahtar" ile aynı olmalı. Kimseyle paylaşma.
+const SECRET = '__BIRIKIMPRO_SECRET__';
+const FILE_NAME = 'birikimpro_data.json';
 const SHEET_NAME = 'birikimpro_fiyatlar';
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function authOk_(params) {
+  return SECRET.length >= 16 && params && params.key === SECRET;
+}
+
+function hasData_(file) {
+  try {
+    const d = JSON.parse(file.getBlob().getDataAsString('UTF-8') || '{}');
+    return !!(d && d.assets);
+  } catch (e) { return false; }
+}
+
+function currentRev_(file) {
+  const props = PropertiesService.getScriptProperties();
+  let rev = props.getProperty('rev');
+  if (rev === null) {
+    rev = hasData_(file) ? 1 : 0;
+    props.setProperty('rev', String(rev));
+  }
+  return Number(rev);
+}
 
 function getOrCreateFile_() {
   const files = DriveApp.getFilesByName(FILE_NAME);
@@ -3241,6 +3295,10 @@ function fetchQuotesBatch_(symbols) {
 function doGet(e) {
   try {
     const params = (e && e.parameter) ? e.parameter : {};
+    if (!authOk_(params)) return json_({ ok: false, auth: false, error: 'Yetkisiz: gizli anahtar eşleşmiyor' });
+    if (params.action === 'ping') {
+      return json_({ ok: true, rev: currentRev_(getOrCreateFile_()) });
+    }
     if (params.action === 'quote' && params.symbol) {
       const quotes = fetchQuotesBatch_([params.symbol]);
       const key = String(params.symbol).trim().toUpperCase();
@@ -3253,44 +3311,116 @@ function doGet(e) {
     }
     const file = getOrCreateFile_();
     const content = file.getBlob().getDataAsString('UTF-8') || '{}';
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, data: JSON.parse(content) })).setMimeType(ContentService.MimeType.JSON);
+    return json_({ ok: true, rev: currentRev_(file), data: JSON.parse(content) });
   } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: err.toString() })).setMimeType(ContentService.MimeType.JSON);
+    return json_({ ok: false, error: err.toString() });
   }
 }
 
 function doPost(e) {
+  const params = (e && e.parameter) ? e.parameter : {};
+  if (!authOk_(params)) return json_({ ok: false, auth: false, error: 'Yetkisiz: gizli anahtar eşleşmiyor' });
+  const lock = LockService.getScriptLock();
   try {
+    lock.waitLock(15000);
     const body = e.postData && e.postData.contents ? e.postData.contents : '{}';
+    const incoming = JSON.parse(body);
+    if (!incoming || !Array.isArray(incoming.assets)) return json_({ ok: false, error: 'Geçersiz veri' });
     const file = getOrCreateFile_();
+    const rev = currentRev_(file);
+    // Bu cihaz Drive'daki son sürümü görmeden yazmaya çalışıyorsa reddet (force hariç)
+    if (params.force !== '1' && hasData_(file) && String(params.base) !== String(rev)) {
+      return json_({ ok: false, conflict: true, rev: rev });
+    }
     file.setContent(body);
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, savedAt: Date.now() })).setMimeType(ContentService.MimeType.JSON);
+    const newRev = rev + 1;
+    PropertiesService.getScriptProperties().setProperty('rev', String(newRev));
+    return json_({ ok: true, rev: newRev, savedAt: Date.now() });
   } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: err.toString() })).setMimeType(ContentService.MimeType.JSON);
+    return json_({ ok: false, error: err.toString() });
+  } finally {
+    try { lock.releaseLock(); } catch (x) {}
   }
 }`;
 
+    function buildAppsScriptCode(key) {
+      return APPS_SCRIPT_TEMPLATE.replace("__BIRIKIMPRO_SECRET__", String(key || "").replace(/[^A-Za-z0-9_-]/g, ""));
+    }
+
+    function generateDriveKey() {
+      const bytes = new Uint8Array(24);
+      crypto.getRandomValues(bytes);
+      return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+    }
+
     function openAppsScriptModal() {
+      if (!driveCfg.key) {
+        driveCfg.key = generateDriveKey();
+        saveDriveCfg();
+        renderSettingsUI();
+      }
       openModal("Google Apps Script Kurulum Kodu", `
+        <div class="preview-box" style="margin-bottom:10px;">
+          <div class="xs muted" style="font-weight:700;">GİZLİ ANAHTARIN (koda gömülü)</div>
+          <div class="num" style="word-break:break-all; font-weight:700;">${escapeHTML(driveCfg.key)}</div>
+          <div class="xs muted" style="margin-top:4px;">Diğer cihazında Ayarlar &gt; Gizli Anahtar kutusuna aynısını yapıştır. Kimseyle paylaşma.</div>
+        </div>
         <ol class="small muted" style="padding-left:18px; margin-top:0;">
-          <li><strong>script.google.com</strong> adresinde <strong>Yeni Proje</strong> aç.</li>
-          <li>İçindeki kodu silip aşağıdaki kodu yapıştır ve kaydet.</li>
-          <li>Sağ üstten <strong>Dağıt &gt; Yeni Dağıtım &gt; Web Uygulaması</strong> seç (<strong>Erişim: Herkes</strong>).</li>
-          <li>Verilen <code>.../exec</code> linkini Ayarlar'daki kutuya yapıştır.</li>
+          <li><strong>script.google.com</strong>'da mevcut projeni aç (yoksa Yeni Proje).</li>
+          <li>İçindeki kodu tamamen silip aşağıdaki kodu yapıştır ve kaydet.</li>
+          <li><strong>Mevcut kurulum:</strong> Dağıt &gt; Dağıtımları yönet &gt; ✏️ &gt; Sürüm: <strong>Yeni sürüm</strong> &gt; Dağıt. (Link değişmez.)<br/>
+              <strong>İlk kurulum:</strong> Dağıt &gt; Yeni Dağıtım &gt; Web Uygulaması (Erişim: Herkes) — anahtar olmadan kimse veriye erişemez.</li>
+          <li><code>.../exec</code> linkini ve gizli anahtarı her cihazda Ayarlar'a gir.</li>
         </ol>
-        <div class="code-box" id="apps-script-code-box">${escapeHTML(APPS_SCRIPT_CODE)}</div>
+        <div class="code-box" id="apps-script-code-box">${escapeHTML(buildAppsScriptCode(driveCfg.key))}</div>
         <button class="btn btn-primary btn-block" style="margin-top:10px;" onclick="copyAppsScript()">📋 Kodu Kopyala</button>
       `);
     }
 
     function copyAppsScript() {
-      navigator.clipboard.writeText(APPS_SCRIPT_CODE).then(() => showToast("Apps Script kodu kopyalandı!"));
+      navigator.clipboard.writeText(buildAppsScriptCode(driveCfg.key)).then(() => showToast("Apps Script kodu kopyalandı!"));
     }
 
     function saveDriveUrl(val) {
       driveCfg.url = val.trim();
       saveDriveCfg();
       renderSettingsUI();
+    }
+
+    function saveDriveKey(val) {
+      driveCfg.key = String(val || "").trim().replace(/[^A-Za-z0-9_-]/g, "");
+      saveDriveCfg();
+    }
+
+    function copyDriveKey() {
+      if (!driveCfg.key) { showToast("Henüz anahtar yok. Kurulum Kodu'nu aç."); return; }
+      navigator.clipboard.writeText(driveCfg.key).then(() => showToast("Gizli anahtar kopyalandı."));
+    }
+
+    function driveRequestUrl(params = {}) {
+      const u = new URL(driveCfg.url);
+      u.searchParams.set("key", driveCfg.key || "");
+      Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, String(v)));
+      return u.toString();
+    }
+
+    // Sunucu yanıtını ortak şekilde doğrular; yetki/eski sürüm hatalarını anlaşılır mesaja çevirir
+    function checkDriveResponse(json) {
+      if (json && json.auth === false) throw new Error("Gizli anahtar eşleşmiyor (Ayarlar > Gizli Anahtar)");
+      if (!json) throw new Error("Boş yanıt");
+      if (json.conflict) return json;
+      if (!json.ok) throw new Error(json.error || "Geçersiz yanıt");
+      return json;
+    }
+
+    function requireDriveSetup(notify) {
+      if (!driveCfg.url) { if (notify) showToast("Drive URL tanımlı değil."); return false; }
+      if (!driveCfg.key) {
+        updateSyncBadge("err", "Anahtar yok");
+        if (notify) showToast("Önce Ayarlar > Kurulum Kodu ile gizli anahtar oluştur.");
+        return false;
+      }
+      return true;
     }
 
     function toggleAutoSync(checked) {
@@ -3301,72 +3431,197 @@ function doPost(e) {
 
     function scheduleAutoSync() {
       clearTimeout(autoSyncTimer);
+      if (_conflictPending) { updateSyncBadge("err", "Çakışma — karar bekliyor"); return; }
       updateSyncBadge("busy", "Kaydediliyor...");
       autoSyncTimer = setTimeout(() => pushToDrive(false), 2000);
     }
 
     async function testDriveConnection() {
-      if (!driveCfg.url) { showToast("Önce Apps Script URL'sini yapıştır."); return; }
+      if (!requireDriveSetup(true)) return;
       updateSyncBadge("busy", "Test ediliyor...");
       try {
-        const res = await fetch(driveCfg.url, { method: "GET" });
-        const json = await res.json();
-        if (json && json.ok) {
-          updateSyncBadge("ok", "Bağlantı Başarılı");
-          showToast("Google Drive bağlantısı başarılı!");
-        } else {
-          throw new Error(json.error || "Geçersiz yanıt");
-        }
+        const res = await fetch(driveRequestUrl({ action: "ping" }), { method: "GET" });
+        const json = checkDriveResponse(await res.json());
+        if (json.rev === undefined) throw new Error("Apps Script kodu eski sürüm — Kurulum Kodu'ndan güncelle");
+        updateSyncBadge("ok", "Bağlantı Başarılı");
+        showToast("Google Drive bağlantısı ve anahtar doğru!");
       } catch (e) {
         updateSyncBadge("err", "Bağlantı Hatası");
-        showToast("Bağlantı hatası: Web Uygulaması erişimi 'Herkes' olmalı.");
+        showToast("Bağlantı hatası: " + e.message);
       }
     }
 
-    async function pushToDrive(notify = true) {
-      if (!driveCfg.url) { if (notify) showToast("Drive URL tanımlı değil."); return; }
-      updateSyncBadge("busy", "Gönderiliyor...");
+    // ---- Çakışma koruması ----
+    // driveCfg.remoteRev: bu cihazın en son gördüğü Drive revizyonu (sunucu sayacı, saatten bağımsız)
+    // driveCfg.dirty: bu cihazda Drive'a henüz gönderilmemiş değişiklik var mı
+    let _editSeq = 0;           // oturum içi değişiklik sayacı (işlem sürerken yapılan değişikliği yakalar)
+    let _conflictPending = null; // { data, rev } — kullanıcı karar verene kadar otomatik gönderim durur
+    let _syncBusy = false;
+    const SYNC_BACKUP_KEY = "birikimpro_v4_sync_backup";
+
+    function saveSyncBackup(side, data) {
       try {
-        const res = await fetch(driveCfg.url, {
+        localStorage.setItem(SYNC_BACKUP_KEY, JSON.stringify({ savedAt: Date.now(), side, state: data }));
+      } catch (e) {}
+    }
+
+    function restoreSyncBackup() {
+      let bk = null;
+      try { bk = JSON.parse(localStorage.getItem(SYNC_BACKUP_KEY) || "null"); } catch (e) {}
+      if (!bk || !bk.state) { showToast("Senkron öncesi yedek bulunmuyor."); return; }
+      const when = new Date(bk.savedAt).toLocaleString("tr-TR");
+      const sideTxt = bk.side === "drive" ? "Drive'daki" : "bu cihazdaki";
+      askDeleteConfirm(
+        `${when} tarihinde ezilen ${sideTxt} veri geri yüklensin mi?`,
+        "Şu anki veriler bu yedekle değiştirilir (önce şu anki hali de yedeğe alınır). Sonra Drive'a gönderebilirsin.",
+        () => {
+          const current = JSON.parse(JSON.stringify(state));
+          state = Object.assign(getDefaultState(), bk.state);
+          saveSyncBackup("cihaz", current);
+          saveState();
+          closeModal();
+          showToast("Yedek geri yüklendi.");
+        }
+      );
+    }
+
+    function applyRemoteState(data, rev) {
+      saveSyncBackup("cihaz", JSON.parse(JSON.stringify(state)));
+      state = Object.assign(getDefaultState(), data);
+      if (!Array.isArray(state.locations) || !state.locations.length) state.locations = [...DEFAULT_LOCATIONS];
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      driveCfg.remoteRev = rev;
+      driveCfg.dirty = false;
+      driveCfg.lastSync = Date.now();
+      saveDriveCfg();
+      renderAll();
+    }
+
+    function openConflictModal(remoteData, remoteRev) {
+      _conflictPending = { data: remoteData, rev: remoteRev };
+      updateSyncBadge("err", "Çakışma — karar bekliyor");
+      const when = t => t ? new Date(t).toLocaleString("tr-TR") : "bilinmiyor";
+      const cnt = d => `${(d.assets || []).length} varlık · ${(d.deposits || []).length} mevduat · ${(d.budget || []).length} bütçe kaydı`;
+      openModal("⚠️ Senkronizasyon Çakışması", `
+        <p class="small" style="margin-top:0;">Bu cihazda Drive'a gönderilmemiş değişiklikler var, ama Drive'daki veri de başka bir cihazdan değişmiş. Hangisi kalsın?</p>
+        <div class="grid-2" style="margin-bottom:12px;">
+          <div class="mini-stat">
+            <div class="lbl">📱 Bu cihaz</div>
+            <div class="xs">Son değişiklik: <strong>${escapeHTML(when(state.updatedAt))}</strong></div>
+            <div class="xs muted">${escapeHTML(cnt(state))}</div>
+          </div>
+          <div class="mini-stat">
+            <div class="lbl">☁️ Drive</div>
+            <div class="xs">Son değişiklik: <strong>${escapeHTML(when(remoteData.updatedAt))}</strong></div>
+            <div class="xs muted">${escapeHTML(cnt(remoteData))}</div>
+          </div>
+        </div>
+        <button class="btn btn-blue btn-block" style="margin-bottom:8px;" onclick="resolveConflictUseRemote()">☁️ Drive'dakini Al (bu cihazdaki yedeklenir)</button>
+        <button class="btn btn-green btn-block" style="margin-bottom:8px;" onclick="resolveConflictUseLocal()">📱 Bu Cihazdakini Drive'a Yaz (Drive'daki yedeklenir)</button>
+        <button class="btn btn-secondary btn-block" onclick="closeModal()">Şimdilik Karar Verme</button>
+        <div class="xs muted" style="margin-top:8px;">Ezilen tarafın kopyası saklanır: Ayarlar &gt; "Senkron Öncesi Yedeği Geri Yükle". Karar verene kadar otomatik gönderim durur.</div>
+      `);
+    }
+
+    function resolveConflictUseRemote() {
+      const c = _conflictPending;
+      _conflictPending = null;
+      closeModal();
+      if (!c) return;
+      applyRemoteState(c.data, c.rev);
+      updateSyncBadge("ok");
+      showToast("Drive'daki veri alındı. Önceki hali yedekte.");
+    }
+
+    async function resolveConflictUseLocal() {
+      const c = _conflictPending;
+      _conflictPending = null;
+      closeModal();
+      if (c) saveSyncBackup("drive", c.data);
+      await pushToDrive(true, true);
+    }
+
+    async function pushToDrive(notify = true, force = false) {
+      if (!requireDriveSetup(notify)) return;
+      if (_conflictPending && !force) {
+        if (notify) openConflictModal(_conflictPending.data, _conflictPending.rev);
+        else updateSyncBadge("err", "Çakışma — karar bekliyor");
+        return;
+      }
+      if (_syncBusy) { if (driveCfg.autoSync) scheduleAutoSync(); return; }
+      _syncBusy = true;
+      updateSyncBadge("busy", "Gönderiliyor...");
+      const seqAtSend = _editSeq;
+      const params = { base: driveCfg.remoteRev == null ? "none" : driveCfg.remoteRev };
+      if (force) params.force = "1";
+      try {
+        const res = await fetch(driveRequestUrl(params), {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify(state)
         });
-        const json = await res.json();
-        if (!json.ok) throw new Error(json.error || "Kayıt başarısız");
+        const json = checkDriveResponse(await res.json());
+        if (json.conflict) {
+          _syncBusy = false;
+          // Drive başka cihazdan değişmiş: güncel halini çekip kullanıcıya sor
+          await pullFromDrive(true);
+          return;
+        }
+        if (json.rev === undefined) throw new Error("Apps Script kodu eski sürüm — Kurulum Kodu'ndan güncelle");
+        driveCfg.remoteRev = json.rev;
+        driveCfg.dirty = _editSeq !== seqAtSend; // gönderim sırasında yeni değişiklik olduysa tekrar gönderilecek
         driveCfg.lastSync = Date.now();
         saveDriveCfg();
         renderSettingsUI();
         if (notify) showToast("Veriler Google Drive'a kaydedildi!");
+        if (driveCfg.dirty && driveCfg.autoSync) scheduleAutoSync();
       } catch (e) {
         updateSyncBadge("err", "Gönderme Hatası");
         if (notify) showToast("Drive'a gönderilemedi: " + e.message);
+      } finally {
+        _syncBusy = false;
       }
     }
 
     async function pullFromDrive(notify = true) {
-      if (!driveCfg.url) { if (notify) showToast("Drive URL tanımlı değil."); return; }
+      if (!requireDriveSetup(notify)) return;
+      if (_syncBusy) return;
+      _syncBusy = true;
       updateSyncBadge("busy", "Çekiliyor...");
+      const seqAtStart = _editSeq;
+      let pushAfter = false;
       try {
-        const res = await fetch(driveCfg.url, { method: "GET" });
-        const json = await res.json();
-        if (!json.ok) throw new Error(json.error || "Okuma başarısız");
-        if (json.data && json.data.assets) {
-          state = Object.assign(getDefaultState(), json.data);
-          if (!Array.isArray(state.locations) || !state.locations.length) state.locations = [...DEFAULT_LOCATIONS];
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-          driveCfg.lastSync = Date.now();
+        const res = await fetch(driveRequestUrl(), { method: "GET" });
+        const json = checkDriveResponse(await res.json());
+        if (json.rev === undefined) throw new Error("Apps Script kodu eski sürüm — Kurulum Kodu'ndan güncelle");
+        const localChanged = driveCfg.dirty || _editSeq !== seqAtStart;
+
+        if (!json.data || !json.data.assets) {
+          // Drive boş: bu cihazdaki veri gönderilebilir
+          driveCfg.remoteRev = json.rev;
           saveDriveCfg();
-          renderAll();
+          pushAfter = true;
+          if (notify) showToast("Drive dosyası boş, bu cihazdaki veri gönderiliyor.");
+        } else if (driveCfg.remoteRev != null && json.rev === driveCfg.remoteRev) {
+          // Drive, bu cihazın son gördüğünden beri değişmemiş
+          if (localChanged) pushAfter = true;
+          else if (notify) showToast("Veriler zaten güncel.");
+          updateSyncBadge("ok");
+        } else if (localChanged) {
+          // İki taraf da değişmiş: asla sessizce ezme, kullanıcıya sor
+          openConflictModal(json.data, json.rev);
+        } else {
+          applyRemoteState(json.data, json.rev);
+          updateSyncBadge("ok");
           if (notify) showToast("Güncel veriler Drive'dan çekildi!");
-        } else if (notify) {
-          showToast("Drive dosyası boş, önce Drive'a Gönder yapabilirsin.");
         }
-        updateSyncBadge("ok");
       } catch (e) {
         updateSyncBadge("err", "Çekme Hatası");
-        if (notify) showToast("Drive'dan çekilemedi.");
+        if (notify) showToast("Drive'dan çekilemedi: " + e.message);
+      } finally {
+        _syncBusy = false;
       }
+      if (pushAfter) await pushToDrive(notify);
     }
 
     function manualSyncQuick() {
@@ -3375,7 +3630,8 @@ function doPost(e) {
         showToast("Ayarlar'dan Google Drive linkini bağlayabilirsin.");
         return;
       }
-      pushToDrive(true);
+      // Önce çek (çakışmayı yakalar), değişiklik varsa ardından gönderir
+      pullFromDrive(true);
     }
 
     // =========================================================================
