@@ -838,6 +838,32 @@
       EGEEN: "Ege Endüstri", KONYA: "Konya Çimento", KOZAA: "Koza Madencilik", SARKY: "Sarkuysan"
     };
 
+    const EMTIA_PRESETS = {
+      "GRAM ALTIN": { name: "Gram Altın (24 Ayar)", mult: 1.0 },
+      "22 AYAR": { name: "22 Ayar Altın / Bilezik (Gr)", mult: 0.916 },
+      "18 AYAR": { name: "18 Ayar Altın (Gr)", mult: 0.75 },
+      "14 AYAR": { name: "14 Ayar Altın (Gr)", mult: 0.585 },
+      "ÇEYREK ALTIN": { name: "Çeyrek Altın", mult: 1.603 },
+      "YARIM ALTIN": { name: "Yarım Altın", mult: 3.206 },
+      "TAM ALTIN": { name: "Tam Altın", mult: 6.412 },
+      "ATA ALTIN": { name: "Ata / Cumhuriyet Altını", mult: 6.614 }
+    };
+
+    function getEmtiaPriceFromGram(sym, gramPrice) {
+      const s = (sym || "").trim().toUpperCase();
+      if (!(gramPrice > 0)) return 0;
+      if (EMTIA_PRESETS[s]) return Number((gramPrice * EMTIA_PRESETS[s].mult).toFixed(2));
+      if (s.includes("22 AYAR") || s === "22A") return Number((gramPrice * 0.916).toFixed(2));
+      if (s.includes("18 AYAR")) return Number((gramPrice * 0.75).toFixed(2));
+      if (s.includes("14 AYAR")) return Number((gramPrice * 0.585).toFixed(2));
+      if (s.includes("ÇEYREK") || s.includes("CEYREK")) return Number((gramPrice * 1.603).toFixed(2));
+      if (s.includes("YARIM")) return Number((gramPrice * 3.206).toFixed(2));
+      if (s.includes("TAM")) return Number((gramPrice * 6.412).toFixed(2));
+      if (s.includes("ATA") || s.includes("CUMHUR")) return Number((gramPrice * 6.614).toFixed(2));
+      if (s.includes("GRAM") || s === "GA" || s === "HAS ALTIN") return Number(gramPrice.toFixed(2));
+      return 0;
+    }
+
     const BUDGET_CATEGORIES = {
       income: ["Maaş", "Ek Gelir", "Temettü / Faiz", "Prim", "Diğer Gelir"],
       expense: ["Market", "Fatura", "Kira / Ev", "Ulaşım", "Sağlık", "Yeme-İçme", "Giyim", "Eğitim", "Diğer"]
@@ -1692,9 +1718,13 @@
       const datalistOpts = Object.entries(BIST_STOCKS)
         .map(([k, v]) => `<option value="${k}">${k} — ${v}</option>`)
         .join("");
+      const emtiaOpts = Object.entries(EMTIA_PRESETS)
+        .map(([k, v]) => `<option value="${k}">${k} — ${v.name}</option>`)
+        .join("");
 
       openModal("Yeni Varlık / Alım Ekle", `
         <datalist id="bist-datalist">${datalistOpts}</datalist>
+        <datalist id="emtia-datalist">${emtiaOpts}</datalist>
         <div class="field">
           <label>Varlık Türü</label>
           <select id="na-cat" onchange="onNewAssetCatChange()">
@@ -1734,9 +1764,12 @@
       if (cat === "hisse") {
         symInp.setAttribute("list", "bist-datalist");
         symInp.placeholder = "Örn: ASELS, THYAO, TUPRS";
+      } else if (cat === "emtia") {
+        symInp.setAttribute("list", "emtia-datalist");
+        symInp.placeholder = "Örn: GRAM ALTIN, 22 AYAR, ÇEYREK ALTIN";
       } else {
         symInp.removeAttribute("list");
-        symInp.placeholder = cat === "emtia" ? "Örn: GRAM ALTIN" : (cat === "doviz" ? "Örn: USD, EUR" : "Sembol yaz");
+        symInp.placeholder = cat === "doviz" ? "Örn: USD, EUR" : "Sembol yaz";
       }
       onNewAssetSymInput();
     }
@@ -1762,6 +1795,18 @@
           statusEl.className = "xs";
           statusEl.style.color = "var(--accent)";
           statusEl.textContent = `⚠️ "${sym}" popüler BIST listesinde yok. Yazımını kontrol et veya "Doğrula & Çek" ile sorgula.`;
+        }
+      } else if (cat === "emtia") {
+        const p = getEmtiaPriceFromGram(sym, state.rates.gram);
+        if (p > 0) {
+          statusEl.className = "xs pos";
+          statusEl.style.color = "";
+          statusEl.textContent = `✅ Tanındı: ${EMTIA_PRESETS[sym]?.name || sym} — Güncel kurdan hesaplanan: ₺${fmtNum(p, 2)}`;
+          if (nameEl && !nameEl.value.trim() && EMTIA_PRESETS[sym]) nameEl.value = EMTIA_PRESETS[sym].name;
+        } else {
+          statusEl.className = "xs muted";
+          statusEl.style.color = "";
+          statusEl.textContent = `Listeden seçebilirsin: GRAM ALTIN, 22 AYAR, ÇEYREK ALTIN vb.`;
         }
       } else {
         statusEl.className = "xs muted";
@@ -1790,14 +1835,36 @@
 
       if (!sym) { showToast("Önce bir sembol yaz (Örn: ASELS)."); return; }
 
-      // Quick local rate match for GRAM ALTIN / USD / EUR
-      if (sym === "GRAM ALTIN" && state.rates.gram > 0) {
-        if (nameEl && !nameEl.value) nameEl.value = "Gram Altın";
-        curEl.value = state.rates.gram;
-        if (!priceEl.value) priceEl.value = state.rates.gram;
-        statusEl.className = "xs pos";
-        statusEl.textContent = `✅ Gram Altın güncel kuru çekildi: ₺${fmtNum(state.rates.gram, 2)}`;
-        return;
+      // Emtia (Gram Altın, 22 Ayar, Çeyrek vb.) — varsa canlı Ons+USD çekip hesapla, yoksa mevcut kurdan hesapla
+      const emtiaLocal = (cat === "emtia") ? getEmtiaPriceFromGram(sym, state.rates.gram) : 0;
+      if (cat === "emtia" && (emtiaLocal > 0 || EMTIA_PRESETS[sym])) {
+        const btn = document.getElementById("btn-verify-sym");
+        if (driveCfg.url) {
+          btn.disabled = true; btn.textContent = "⏳...";
+          try {
+            const res = await fetch(`${driveCfg.url}?action=quotes&symbols=${encodeURIComponent("USDTRY=X,GC=F")}`);
+            const json = await res.json();
+            if (json && json.ok && json.quotes) {
+              if (json.quotes["USDTRY=X"]?.price) state.rates.usd = Number(json.quotes["USDTRY=X"].price);
+              if (json.quotes["GC=F"]?.price) state.rates.ons = Number(json.quotes["GC=F"].price);
+              if (state.rates.ons > 0 && state.rates.usd > 0) {
+                state.rates.gram = Number(((state.rates.ons / 31.1034768) * state.rates.usd).toFixed(2));
+              }
+            }
+          } catch (e) {} finally {
+            btn.disabled = false; btn.textContent = "🔍 Doğrula & Çek";
+          }
+        }
+        const calcPrice = getEmtiaPriceFromGram(sym, state.rates.gram);
+        if (calcPrice > 0) {
+          if (nameEl && !nameEl.value.trim()) nameEl.value = EMTIA_PRESETS[sym]?.name || sym;
+          curEl.value = calcPrice.toFixed(2);
+          if (!priceEl.value) priceEl.value = calcPrice.toFixed(2);
+          statusEl.className = "xs pos";
+          statusEl.textContent = `✅ ${EMTIA_PRESETS[sym]?.name || sym} canlı fiyatı: ₺${fmtNum(calcPrice, 2)} (Has Gram: ₺${fmtNum(state.rates.gram, 2)})`;
+          showToast(`${sym} canlı fiyatı çekildi!`);
+          return;
+        }
       }
 
       if (!driveCfg.url) {
@@ -1857,7 +1924,7 @@
         const ySet = new Set(["USDTRY=X", "EURTRY=X", "GC=F"]);
         const assetMap = [];
         state.assets.forEach(a => {
-          if (a.symbol === "GRAM ALTIN") return;
+          if (a.category === "emtia" && getEmtiaPriceFromGram(a.symbol, 1000) > 0) return;
           const ySym = mapToYahooSymbol(a.category, a.symbol);
           ySet.add(ySym);
           assetMap.push({ asset: a, ySym });
@@ -1883,9 +1950,12 @@
 
         let updatedCount = 0;
         state.assets.forEach(a => {
-          if (a.symbol === "GRAM ALTIN" && state.rates.gram > 0) {
-            a.currentPrice = state.rates.gram;
-            updatedCount++;
+          if (a.category === "emtia" && state.rates.gram > 0) {
+            const p = getEmtiaPriceFromGram(a.symbol, state.rates.gram);
+            if (p > 0) {
+              a.currentPrice = p;
+              updatedCount++;
+            }
           }
         });
         assetMap.forEach(({ asset, ySym }) => {
@@ -2405,6 +2475,7 @@
     // GOOGLE DRIVE SYNC (APPS SCRIPT)
     // =========================================================================
     const APPS_SCRIPT_CODE = `const FILE_NAME = 'birikimpro_data.json';
+const SHEET_NAME = 'birikimpro_fiyatlar';
 
 function getOrCreateFile_() {
   const files = DriveApp.getFilesByName(FILE_NAME);
@@ -2412,107 +2483,98 @@ function getOrCreateFile_() {
   return DriveApp.createFile(FILE_NAME, '{}', MimeType.PLAIN_TEXT);
 }
 
-function fetchGoogleFinance_(gfSymbol, origSymbol) {
-  const url = 'https://www.google.com/finance/quote/' + encodeURIComponent(gfSymbol);
-  const res = UrlFetchApp.fetch(url, {
-    muteHttpExceptions: true,
-    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
-  });
-  if (res.getResponseCode() !== 200) return null;
-  const html = res.getContentText();
-  const mPrice = html.match(/data-last-price="([0-9.,]+)"/);
-  if (!mPrice) return null;
-  const price = parseFloat(mPrice[1].replace(/,/g, ''));
-  if (!(price > 0)) return null;
-  const mName = html.match(/<div class="zzDege">([^<]+)<\/div>/);
-  return {
-    symbol: origSymbol,
-    name: mName ? mName[1].trim() : origSymbol,
-    price: price,
-    currency: 'TRY'
-  };
+function getOrCreatePriceSheet_() {
+  const files = DriveApp.getFilesByName(SHEET_NAME);
+  if (files.hasNext()) return SpreadsheetApp.open(files.next()).getSheets()[0];
+  return SpreadsheetApp.create(SHEET_NAME).getSheets()[0];
+}
+
+function buildFormula_(symbol) {
+  const s = String(symbol || '').trim().toUpperCase();
+  if (s.endsWith('.IS')) return '=GOOGLEFINANCE("IST:' + s.replace('.IS', '') + '")';
+  if (s === 'USDTRY=X') return '=GOOGLEFINANCE("CURRENCY:USDTRY")';
+  if (s === 'EURTRY=X') return '=GOOGLEFINANCE("CURRENCY:EURTRY")';
+  if (s === 'GBPTRY=X') return '=GOOGLEFINANCE("CURRENCY:GBPTRY")';
+  if (s.endsWith('-USD')) return '=GOOGLEFINANCE("CURRENCY:' + s.replace('-', '') + '")';
+  return '=GOOGLEFINANCE("' + s + '")';
 }
 
 function fetchGoldOns_() {
-  try {
-    const res = UrlFetchApp.fetch('https://api.gold-api.com/price/XAU', { muteHttpExceptions: true });
-    if (res.getResponseCode() === 200) {
-      const j = JSON.parse(res.getContentText());
-      if (j && j.price > 0) return { symbol: 'GC=F', name: 'Ons Altın', price: Number(j.price), currency: 'USD' };
-    }
-  } catch (e) {}
+  const urls = [
+    'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/xau.json',
+    'https://latest.currency-api.pages.dev/v1/currencies/xau.json'
+  ];
+  for (let i = 0; i < urls.length; i++) {
+    try {
+      const res = UrlFetchApp.fetch(urls[i], { muteHttpExceptions: true });
+      if (res.getResponseCode() === 200) {
+        const j = JSON.parse(res.getContentText());
+        if (j && j.xau && j.xau.usd > 0) return Number(j.xau.usd);
+      }
+    } catch (e) {}
+  }
   return null;
 }
 
-function fetchQuote_(symbol) {
-  const s = String(symbol || '').trim().toUpperCase();
-  // 1. Ons Altin
-  if (s === 'GC=F' || s === 'XAU') {
-    const g = fetchGoldOns_();
-    if (g) return g;
-  }
-  // 2. Google Finance (BIST & Doviz & Kripto)
-  let gfSym = null;
-  if (s.endsWith('.IS')) gfSym = s.replace('.IS', '') + ':IST';
-  else if (s === 'USDTRY=X') gfSym = 'USD-TRY';
-  else if (s === 'EURTRY=X') gfSym = 'EUR-TRY';
-  else if (s === 'GBPTRY=X') gfSym = 'GBP-TRY';
-  else if (s.endsWith('-USD')) gfSym = s;
-
-  if (gfSym) {
-    try {
-      const gf = fetchGoogleFinance_(gfSym, s);
-      if (gf) return gf;
-    } catch (e) {}
-  }
-
-  // 3. Yahoo Finance Fallback
-  try {
-    const url = 'https://query2.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?interval=1d&range=1d';
-    const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
-    if (res.getResponseCode() === 200) {
-      const json = JSON.parse(res.getContentText());
-      const meta = json && json.chart && json.chart.result && json.chart.result[0] && json.chart.result[0].meta;
-      if (meta && meta.regularMarketPrice) {
-        return { symbol: s, name: meta.shortName || s, price: meta.regularMarketPrice, currency: meta.currency || 'TRY' };
-      }
+function fetchQuotesBatch_(symbols) {
+  const list = symbols.map(s => String(s || '').trim().toUpperCase()).filter(Boolean);
+  if (!list.length) return {};
+  const quotes = {};
+  const sheetSymbols = [];
+  list.forEach(sym => {
+    if (sym === 'GC=F' || sym === 'XAU') {
+      const ons = fetchGoldOns_();
+      if (ons > 0) quotes[sym] = { symbol: sym, name: 'Ons Altın', price: ons, currency: 'USD' };
+    } else {
+      sheetSymbols.push(sym);
     }
-  } catch (e) {}
-  return null;
+  });
+  if (sheetSymbols.length) {
+    const sheet = getOrCreatePriceSheet_();
+    sheet.clearContents();
+    const formulas = sheetSymbols.map(sym => [buildFormula_(sym)]);
+    sheet.getRange(1, 1, formulas.length, 1).setFormulas(formulas);
+    SpreadsheetApp.flush();
+    let values = [];
+    for (let attempt = 0; attempt < 4; attempt++) {
+      Utilities.sleep(1200);
+      SpreadsheetApp.flush();
+      values = sheet.getRange(1, 1, formulas.length, 1).getValues();
+      const stillLoading = values.some(r => {
+        const v = String(r[0]);
+        return v === '' || v.indexOf('Loading') >= 0 || v.indexOf('Yükleniyor') >= 0;
+      });
+      if (!stillLoading) break;
+    }
+    sheetSymbols.forEach((sym, i) => {
+      const raw = values[i] ? values[i][0] : 0;
+      const price = (typeof raw === 'number') ? raw : parseFloat(String(raw).replace(',', '.'));
+      if (price > 0) {
+        quotes[sym] = { symbol: sym, name: sym.replace('.IS', ''), price: price, currency: sym.endsWith('-USD') ? 'USD' : 'TRY' };
+      }
+    });
+  }
+  return quotes;
 }
 
 function doGet(e) {
   try {
     const params = (e && e.parameter) ? e.parameter : {};
     if (params.action === 'quote' && params.symbol) {
-      const q = fetchQuote_(params.symbol);
-      if (!q) {
-        return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'Sembol bulunamadı' }))
-          .setMimeType(ContentService.MimeType.JSON);
-      }
-      return ContentService.createTextOutput(JSON.stringify({ ok: true, ...q }))
-        .setMimeType(ContentService.MimeType.JSON);
+      const quotes = fetchQuotesBatch_([params.symbol]);
+      const key = String(params.symbol).trim().toUpperCase();
+      if (!quotes[key]) return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'Sembol bulunamadı' })).setMimeType(ContentService.MimeType.JSON);
+      return ContentService.createTextOutput(JSON.stringify({ ok: true, ...quotes[key] })).setMimeType(ContentService.MimeType.JSON);
     }
     if (params.action === 'quotes' && params.symbols) {
       const list = params.symbols.split(',').map(s => s.trim()).filter(Boolean);
-      const quotes = {};
-      list.forEach(sym => {
-        const q = fetchQuote_(sym);
-        if (q) quotes[sym] = q;
-      });
-      return ContentService.createTextOutput(JSON.stringify({ ok: true, quotes: quotes }))
-        .setMimeType(ContentService.MimeType.JSON);
+      return ContentService.createTextOutput(JSON.stringify({ ok: true, quotes: fetchQuotesBatch_(list) })).setMimeType(ContentService.MimeType.JSON);
     }
-
     const file = getOrCreateFile_();
     const content = file.getBlob().getDataAsString('UTF-8') || '{}';
-    return ContentService
-      .createTextOutput(JSON.stringify({ ok: true, data: JSON.parse(content) }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, data: JSON.parse(content) })).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
-    return ContentService
-      .createTextOutput(JSON.stringify({ ok: false, error: err.toString() }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: err.toString() })).setMimeType(ContentService.MimeType.JSON);
   }
 }
 
@@ -2521,13 +2583,9 @@ function doPost(e) {
     const body = e.postData && e.postData.contents ? e.postData.contents : '{}';
     const file = getOrCreateFile_();
     file.setContent(body);
-    return ContentService
-      .createTextOutput(JSON.stringify({ ok: true, savedAt: Date.now() }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, savedAt: Date.now() })).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
-    return ContentService
-      .createTextOutput(JSON.stringify({ ok: false, error: err.toString() }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: err.toString() })).setMimeType(ContentService.MimeType.JSON);
   }
 }`;
 
