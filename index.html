@@ -1170,7 +1170,12 @@
         const p = Number(l.price) || 0;
         const loc = (l.location || "Belirtilmemiş").trim() || "Belirtilmemiş";
 
-        if (l.type === "sell") {
+        if (l.type === "transfer") {
+          const fromLoc = (l.fromLocation || "Belirtilmemiş").trim() || "Belirtilmemiş";
+          const toLoc = (l.toLocation || l.location || "Belirtilmemiş").trim() || "Belirtilmemiş";
+          locMap[fromLoc] = (locMap[fromLoc] || 0) - q;
+          locMap[toLoc] = (locMap[toLoc] || 0) + q;
+        } else if (l.type === "sell") {
           const avgBefore = qty > 0 ? totalCost / qty : 0;
           const sellQ = Math.min(q, qty);
           qty -= sellQ;
@@ -1482,6 +1487,7 @@
           lotsUpTo.forEach(l => {
             const q = Number(l.qty) || 0;
             const p = Number(l.price) || 0;
+            if (l.type === "transfer") return;
             if (p > 0) lastPrice = p;
             if (l.type === "sell") qty = Math.max(0, qty - q);
             else qty += q;
@@ -2386,9 +2392,10 @@
           <span>Güncel: <strong class="num" style="color:var(--text);">₺${fmtNum(asset.currentPrice, 2)}</strong></span>
         </div>
 
-        <div class="grid-3" style="margin-bottom:12px;">
+        <div class="grid-2" style="margin-bottom:12px; gap:8px;">
           <button class="btn btn-green btn-sm" onclick="openLotModal('${asset.id}', 'buy')">+ Alım Ekle</button>
           <button class="btn btn-red btn-sm" onclick="openLotModal('${asset.id}', 'sell')">− Kısmi Sat</button>
+          <button class="btn btn-secondary btn-sm" onclick="openTransferModal('${asset.id}')">⇄ Transfer</button>
           <button class="btn btn-blue btn-sm" onclick="openUpdatePriceModal('${asset.id}')">Fiyat Güncelle</button>
         </div>
 
@@ -2408,22 +2415,35 @@
         </div>
 
         <div>
-          ${lotsSorted.map(l => `
+          ${lotsSorted.map(l => {
+            const isTr = l.type === "transfer";
+            const editCall = isTr
+              ? `openTransferModal('${asset.id}', '${l.id}')`
+              : `openLotModal('${asset.id}', '${l.type}', '${l.id}')`;
+            return `
             <div class="tx-row">
               <div style="min-width:0;">
                 <div style="font-weight:700; font-size:13px;">
-                  <span class="${l.type === 'sell' ? 'neg' : 'pos'}">${l.type === 'sell' ? 'SATIŞ' : 'ALIM'}</span>
-                  • ${fmtNum(l.qty, 4)} × ₺${fmtNum(l.price, 2)}
+                  ${isTr
+                    ? `<span style="color:var(--blue);">TRANSFER</span> • ${fmtNum(l.qty, 4)} adet`
+                    : `<span class="${l.type === 'sell' ? 'neg' : 'pos'}">${l.type === 'sell' ? 'SATIŞ' : 'ALIM'}</span> • ${fmtNum(l.qty, 4)} × ₺${fmtNum(l.price, 2)}`
+                  }
                 </div>
-                <div class="xs muted">${l.date || ""} • 📍 ${escapeHTML(l.location || "Belirtilmemiş")}</div>
+                <div class="xs muted">
+                  ${l.date || ""} • 📍 ${isTr
+                    ? `${escapeHTML(l.fromLocation || "Belirtilmemiş")} → ${escapeHTML(l.toLocation || l.location || "Belirtilmemiş")}`
+                    : escapeHTML(l.location || "Belirtilmemiş")
+                  }
+                </div>
                 ${l.note ? `<div class="xs muted">${escapeHTML(l.note)}</div>` : ""}
               </div>
               <div class="flex-gap" style="flex-shrink:0;">
-                <button class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="openLotModal('${asset.id}', '${l.type}', '${l.id}')">✎</button>
+                <button class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="${editCall}">✎</button>
                 <button class="btn btn-red btn-sm" style="padding:4px 8px;" onclick="deleteLot('${asset.id}', '${l.id}')">✕</button>
               </div>
             </div>
-          `).join("")}
+          `;
+          }).join("")}
         </div>
       `);
     }
@@ -2493,6 +2513,115 @@
       saveState();
       openAssetDetailModal(assetId);
       showToast("Hareket silindi.");
+    }
+
+    function openTransferModal(assetId, lotId = null) {
+      const asset = state.assets.find(a => a.id === assetId);
+      if (!asset) return;
+      const s = computeAssetStats(asset);
+      const existing = lotId ? asset.lots.find(l => l.id === lotId) : null;
+      const locOpts = s.locations.slice();
+      if (existing && existing.fromLocation && !locOpts.some(x => x.location === existing.fromLocation)) {
+        locOpts.push({ location: existing.fromLocation, qty: existing.qty });
+      }
+      const defaultFrom = existing ? existing.fromLocation : (locOpts[0]?.location || getLocations()[0] || "");
+      const defaultTo = existing ? (existing.toLocation || existing.location || "") : (getLocations().find(l => l !== defaultFrom) || "");
+
+      openModal(`${asset.symbol} — ⇄ Konum Transferi`, `
+        <div class="xs muted" style="margin-bottom:10px;">
+          Toplam miktarın ve ortalama alış maliyetin değişmez; sadece <strong>Nerede?</strong> dağılımı güncellenir.
+        </div>
+        <div class="field">
+          <label>Nereden? (Kaynak Hesap / Konum)</label>
+          <input id="tr-from" class="input" value="${escapeAttr(defaultFrom)}" placeholder="Örn: Enpara" />
+          <div class="chips-scroll" style="margin-top:6px;">
+            ${locOpts.map(l => `<button type="button" class="chip" onclick="selectTransferFrom('${escapeAttr(l.location)}', ${Number(l.qty)})">${escapeHTML(l.location)} (${fmtNum(l.qty, 4)})</button>`).join("")}
+          </div>
+        </div>
+        <div class="field">
+          <label>Nereye? (Hedef Hesap / Konum)</label>
+          <input id="tr-to" class="input" value="${escapeAttr(defaultTo)}" placeholder="Örn: Eşimin Enpara, Ev" />
+          ${locationChipsHTML("tr-to")}
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Transfer Miktarı</label>
+            <div class="flex-gap" style="gap:6px;">
+              <input id="tr-qty" type="number" step="any" class="input" style="flex:1;" value="${existing ? existing.qty : ""}" placeholder="0" />
+              <button type="button" class="btn btn-secondary btn-sm" onclick="fillTransferAll('${asset.id}')">Tümü</button>
+            </div>
+          </div>
+          <div class="field"><label>Tarih</label><input id="tr-date" type="date" class="input" value="${existing ? existing.date : todayISO()}" /></div>
+        </div>
+        <div class="field"><label>Not</label><input id="tr-note" class="input" value="${existing ? escapeAttr(existing.note || "") : ""}" placeholder="Örn: Özlem USD hesabına havale" /></div>
+        <button class="btn btn-primary btn-block" onclick="submitTransfer('${asset.id}', '${lotId || ""}')">Transferi Kaydet</button>
+      `);
+    }
+
+    function selectTransferFrom(loc, availQty) {
+      const el = document.getElementById("tr-from");
+      if (el) el.value = loc;
+      const qEl = document.getElementById("tr-qty");
+      if (qEl && !qEl.value && availQty > 0) qEl.value = availQty;
+    }
+
+    function fillTransferAll(assetId) {
+      const asset = state.assets.find(a => a.id === assetId);
+      if (!asset) return;
+      const fromLoc = (document.getElementById("tr-from")?.value || "").trim();
+      const s = computeAssetStats(asset);
+      const found = s.locations.find(l => l.location === fromLoc);
+      const qty = found ? found.qty : s.qty;
+      const qEl = document.getElementById("tr-qty");
+      if (qEl && qty > 0) qEl.value = Number(qty.toFixed(6));
+    }
+
+    function submitTransfer(assetId, lotId) {
+      const asset = state.assets.find(a => a.id === assetId);
+      if (!asset) return;
+      const fromLocation = (document.getElementById("tr-from").value || "").trim();
+      const toLocation = (document.getElementById("tr-to").value || "").trim();
+      const qty = parseFloat(document.getElementById("tr-qty").value);
+      const date = document.getElementById("tr-date").value || todayISO();
+      const note = (document.getElementById("tr-note").value || "").trim();
+
+      if (!fromLocation || !toLocation) {
+        showToast("Kaynak ve hedef konumu seç.");
+        return;
+      }
+      if (fromLocation.toLowerCase() === toLocation.toLowerCase()) {
+        showToast("Kaynak ve hedef konum aynı olamaz.");
+        return;
+      }
+      if (!(qty > 0)) {
+        showToast("Geçerli bir transfer miktarı gir.");
+        return;
+      }
+
+      const rec = {
+        id: lotId || uid(),
+        type: "transfer",
+        qty,
+        price: 0,
+        date,
+        fromLocation,
+        toLocation,
+        location: toLocation,
+        note
+      };
+
+      if (lotId) {
+        const idx = asset.lots.findIndex(l => l.id === lotId);
+        if (idx >= 0) {
+          const prevCreated = asset.lots[idx].createdAt;
+          asset.lots[idx] = { ...rec, ...(prevCreated ? { createdAt: prevCreated } : {}) };
+        }
+      } else {
+        asset.lots.push({ ...rec, createdAt: Date.now() });
+      }
+      saveState();
+      openAssetDetailModal(assetId);
+      showToast(`${fmtNum(qty, 4)} ${asset.symbol} → ${toLocation} aktarıldı.`);
     }
 
     function openUpdatePriceModal(assetId) {
@@ -3134,7 +3263,9 @@ function doPost(e) {
       const rows = [["Sembol", "Kategori", "Islem", "Miktar", "Birim_Fiyat_TRY", "Tarih", "Nerede", "Not"]];
       state.assets.forEach(a => {
         (a.lots || []).forEach(l => {
-          rows.push([a.symbol, a.category, l.type === "sell" ? "Satış" : "Alım", l.qty, l.price, l.date || "", l.location || "", l.note || ""]);
+          const op = l.type === "transfer" ? "Transfer" : (l.type === "sell" ? "Satış" : "Alım");
+          const locStr = l.type === "transfer" ? `${l.fromLocation || ""} -> ${l.toLocation || l.location || ""}` : (l.location || "");
+          rows.push([a.symbol, a.category, op, l.qty, l.price || 0, l.date || "", locStr, l.note || ""]);
         });
       });
       const csv = "\uFEFF" + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\n");
