@@ -339,14 +339,15 @@
     .input:focus, select:focus, textarea:focus { border-color: var(--accent); }
     .input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.72; }
     select option { background: var(--bg-elev); color: var(--text); }
-    [data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
-      filter: invert(1) brightness(1.15);
-      opacity: 0.85;
-      cursor: pointer;
+    [data-theme="dark"] input[type="date"] {
+      color-scheme: dark;
     }
-    [data-theme="light"] input[type="date"]::-webkit-calendar-picker-indicator {
+    [data-theme="light"] input[type="date"] {
+      color-scheme: light;
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator {
       filter: none;
-      opacity: 0.75;
+      opacity: 0.95;
       cursor: pointer;
     }
 
