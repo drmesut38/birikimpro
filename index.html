@@ -1900,7 +1900,12 @@
         });
 
         saveState();
-        showToast(`✅ Kurlar ve ${updatedCount} varlığın canlı fiyatı güncellendi!`);
+        const quoteCount = Object.keys(q).length;
+        if (quoteCount === 0) {
+          showToast("⚠️ Fiyat çekilemedi. Apps Script kodunu Ayarlar > Kurulum Kodu'ndan güncelleyip Yeni Sürüm dağıt.");
+        } else {
+          showToast(`✅ Kurlar ve ${updatedCount} varlığın canlı fiyatı güncellendi!`);
+        }
       } catch (e) {
         showToast("Hata: " + e.message);
       } finally {
@@ -2407,26 +2412,80 @@ function getOrCreateFile_() {
   return DriveApp.createFile(FILE_NAME, '{}', MimeType.PLAIN_TEXT);
 }
 
-function fetchYahooQuote_(symbol) {
-  const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(symbol) + '?interval=1d&range=1d';
-  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+function fetchGoogleFinance_(gfSymbol, origSymbol) {
+  const url = 'https://www.google.com/finance/quote/' + encodeURIComponent(gfSymbol);
+  const res = UrlFetchApp.fetch(url, {
+    muteHttpExceptions: true,
+    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
+  });
   if (res.getResponseCode() !== 200) return null;
-  const json = JSON.parse(res.getContentText());
-  const meta = json && json.chart && json.chart.result && json.chart.result[0] && json.chart.result[0].meta;
-  if (!meta || !meta.regularMarketPrice) return null;
+  const html = res.getContentText();
+  const mPrice = html.match(/data-last-price="([0-9.,]+)"/);
+  if (!mPrice) return null;
+  const price = parseFloat(mPrice[1].replace(/,/g, ''));
+  if (!(price > 0)) return null;
+  const mName = html.match(/<div class="zzDege">([^<]+)<\/div>/);
   return {
-    symbol: symbol,
-    name: meta.shortName || meta.longName || symbol,
-    price: meta.regularMarketPrice,
-    currency: meta.currency || 'TRY'
+    symbol: origSymbol,
+    name: mName ? mName[1].trim() : origSymbol,
+    price: price,
+    currency: 'TRY'
   };
+}
+
+function fetchGoldOns_() {
+  try {
+    const res = UrlFetchApp.fetch('https://api.gold-api.com/price/XAU', { muteHttpExceptions: true });
+    if (res.getResponseCode() === 200) {
+      const j = JSON.parse(res.getContentText());
+      if (j && j.price > 0) return { symbol: 'GC=F', name: 'Ons Altın', price: Number(j.price), currency: 'USD' };
+    }
+  } catch (e) {}
+  return null;
+}
+
+function fetchQuote_(symbol) {
+  const s = String(symbol || '').trim().toUpperCase();
+  // 1. Ons Altin
+  if (s === 'GC=F' || s === 'XAU') {
+    const g = fetchGoldOns_();
+    if (g) return g;
+  }
+  // 2. Google Finance (BIST & Doviz & Kripto)
+  let gfSym = null;
+  if (s.endsWith('.IS')) gfSym = s.replace('.IS', '') + ':IST';
+  else if (s === 'USDTRY=X') gfSym = 'USD-TRY';
+  else if (s === 'EURTRY=X') gfSym = 'EUR-TRY';
+  else if (s === 'GBPTRY=X') gfSym = 'GBP-TRY';
+  else if (s.endsWith('-USD')) gfSym = s;
+
+  if (gfSym) {
+    try {
+      const gf = fetchGoogleFinance_(gfSym, s);
+      if (gf) return gf;
+    } catch (e) {}
+  }
+
+  // 3. Yahoo Finance Fallback
+  try {
+    const url = 'https://query2.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?interval=1d&range=1d';
+    const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (res.getResponseCode() === 200) {
+      const json = JSON.parse(res.getContentText());
+      const meta = json && json.chart && json.chart.result && json.chart.result[0] && json.chart.result[0].meta;
+      if (meta && meta.regularMarketPrice) {
+        return { symbol: s, name: meta.shortName || s, price: meta.regularMarketPrice, currency: meta.currency || 'TRY' };
+      }
+    }
+  } catch (e) {}
+  return null;
 }
 
 function doGet(e) {
   try {
     const params = (e && e.parameter) ? e.parameter : {};
     if (params.action === 'quote' && params.symbol) {
-      const q = fetchYahooQuote_(params.symbol);
+      const q = fetchQuote_(params.symbol);
       if (!q) {
         return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'Sembol bulunamadı' }))
           .setMimeType(ContentService.MimeType.JSON);
@@ -2438,10 +2497,8 @@ function doGet(e) {
       const list = params.symbols.split(',').map(s => s.trim()).filter(Boolean);
       const quotes = {};
       list.forEach(sym => {
-        try {
-          const q = fetchYahooQuote_(sym);
-          if (q) quotes[sym] = q;
-        } catch (err) {}
+        const q = fetchQuote_(sym);
+        if (q) quotes[sym] = q;
       });
       return ContentService.createTextOutput(JSON.stringify({ ok: true, quotes: quotes }))
         .setMimeType(ContentService.MimeType.JSON);
