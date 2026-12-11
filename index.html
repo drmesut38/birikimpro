@@ -1322,6 +1322,81 @@
       };
     }
 
+    function getLocationBreakdown(locName) {
+      const target = (locName || "").trim();
+      const items = [];
+      let totalValue = 0;
+
+      for (const a of state.assets) {
+        const s = computeAssetStats(a);
+        const found = s.locations.find(l => l.location === target);
+        if (found && found.qty > 1e-6) {
+          const catInfo = ASSET_CATEGORIES[a.category] || ASSET_CATEGORIES.hisse;
+          items.push({
+            kind: "asset",
+            id: a.id,
+            icon: catInfo.icon,
+            title: a.symbol,
+            subtitle: `${fmtNum(found.qty, 4)} adet × ₺${fmtNum(a.currentPrice, 2)}`,
+            value: found.value
+          });
+          totalValue += found.value;
+        }
+      }
+
+      for (const d of state.deposits) {
+        const bankLoc = (d.bank || "Mevduat").trim() || "Mevduat";
+        if (bankLoc === target) {
+          const ds = computeDepositStats(d);
+          items.push({
+            kind: "deposit",
+            id: d.id,
+            icon: "🏦",
+            title: d.name,
+            subtitle: d.type === "daily" ? `Günlük (%${fmtNum(d.rate, 2)})` : `${d.termDays} Gün Vadeli (%${fmtNum(d.rate, 2)})`,
+            value: ds.currentValue
+          });
+          totalValue += ds.currentValue;
+        }
+      }
+
+      items.sort((x, y) => y.value - x.value);
+      return { items, totalValue };
+    }
+
+    function openLocationDetailModal(locName) {
+      const bd = getLocationBreakdown(locName);
+      openModal(`📍 ${locName} — İçerik Dökümü`, `
+        <div class="mini-stat" style="margin-bottom:12px;">
+          <div class="lbl">Bu Konumdaki Toplam Bakiye (${bd.items.length} kalem)</div>
+          <div class="val num" style="font-size:18px;">${fmtMoney(bd.totalValue, true)}</div>
+        </div>
+        ${bd.items.length ? bd.items.map(it => {
+          const share = bd.totalValue > 0 ? (it.value / bd.totalValue) * 100 : 0;
+          const onClick = it.kind === "asset" ? `openAssetDetailModal('${it.id}')` : `switchTab('deposits'); closeModal();`;
+          return `
+            <div class="tx-row" style="cursor:pointer;" onclick="${onClick}">
+              <div class="flex-gap" style="gap:10px; min-width:0;">
+                <span style="font-size:18px;">${it.icon}</span>
+                <div style="min-width:0;">
+                  <div style="font-weight:800; font-size:13.5px;">${escapeHTML(it.title)}</div>
+                  <div class="xs muted">${escapeHTML(it.subtitle)}</div>
+                </div>
+              </div>
+              <div style="text-align:right; flex-shrink:0;">
+                <div class="num" style="font-weight:800;">${fmtMoney(it.value, true)}</div>
+                <div class="xs muted num">%${pctOrZero(share)}</div>
+              </div>
+            </div>
+          `;
+        }).join("") : `<div class="small muted">Bu konumda kayıtlı varlık veya mevduat bulunmuyor.</div>`}
+      `);
+    }
+
+    function pctOrZero(v) {
+      return (Number(v) || 0).toFixed(1);
+    }
+
     // =========================================================================
     // FORMATTING
     // =========================================================================
@@ -1425,12 +1500,12 @@
       if (!locs.length) {
         locEl.innerHTML = `<div class="small muted">Henüz konum kaydı yok.</div>`;
       } else {
-        locEl.innerHTML = locs.slice(0, 8).map(([loc, val]) => {
+        locEl.innerHTML = locs.slice(0, 10).map(([loc, val]) => {
           const pct = summary.totalValue > 0 ? (val / summary.totalValue) * 100 : 0;
           return `
-            <div class="loc-row">
+            <div class="loc-row" style="cursor:pointer;" onclick="openLocationDetailModal('${escapeAttr(loc)}')">
               <div style="min-width:0; flex:1;">
-                <div style="font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHTML(loc)}</div>
+                <div style="font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHTML(loc)} <span class="xs muted">›</span></div>
                 <div class="bar-track" style="margin-top:4px; height:5px;">
                   <div class="bar-fill" style="width:${pct.toFixed(1)}%; background:var(--accent);"></div>
                 </div>
