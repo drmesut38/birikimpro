@@ -1069,7 +1069,7 @@
     let driveCfg = loadDriveCfg();
     let activeTab = "home";
     let activeLocationFilter = "ALL";
-    let collapsedGroups = {};
+    let collapsedGroups = { hisse: true, emtia: true, doviz: true, kripto: true, fon: true };
     let autoSyncTimer = null;
 
     function loadState() {
@@ -1690,7 +1690,7 @@
 
         const groupVal = items.reduce((s, it) => s + it.stats.value, 0);
         const groupShare = summary.totalValue > 0 ? (groupVal / summary.totalValue) * 100 : 0;
-        const isCol = !!collapsedGroups[catKey];
+        const isCol = query ? false : !!collapsedGroups[catKey];
 
         html += `
           <div class="acc-group">
