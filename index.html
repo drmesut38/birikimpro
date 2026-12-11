@@ -2184,7 +2184,7 @@
       }
 
       let existing = state.assets.find(a => a.symbol.toUpperCase() === sym && a.category === cat);
-      const lot = { id: uid(), type: "buy", qty, price, date, location: loc, note };
+      const lot = { id: uid(), type: "buy", qty, price, date, location: loc, note, createdAt: Date.now() };
       if (existing) {
         existing.lots.push(lot);
         if (cur > 0) existing.currentPrice = cur;
@@ -2202,7 +2202,7 @@
       if (!asset) return;
       const s = computeAssetStats(asset);
       const catInfo = ASSET_CATEGORIES[asset.category] || ASSET_CATEGORIES.hisse;
-      const lotsSorted = (asset.lots || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      const lotsSorted = (asset.lots || []).map((l, idx) => ({ l, idx })).sort((a, b) => ((b.l.createdAt || 0) - (a.l.createdAt || 0)) || (b.idx - a.idx)).map(x => x.l);
 
       openModal(`${catInfo.icon} ${asset.symbol} — Detay`, `
         <div class="grid-2" style="margin-bottom:10px;">
@@ -2309,9 +2309,12 @@
 
       if (lotId) {
         const idx = asset.lots.findIndex(l => l.id === lotId);
-        if (idx >= 0) asset.lots[idx] = { id: lotId, type, qty, price, date, location, note };
+        if (idx >= 0) {
+          const prevCreated = asset.lots[idx].createdAt;
+          asset.lots[idx] = { id: lotId, type, qty, price, date, location, note, ...(prevCreated ? { createdAt: prevCreated } : {}) };
+        }
       } else {
-        asset.lots.push({ id: uid(), type, qty, price, date, location, note });
+        asset.lots.push({ id: uid(), type, qty, price, date, location, note, createdAt: Date.now() });
       }
       saveState();
       openAssetDetailModal(assetId);
