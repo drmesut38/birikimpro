@@ -1102,16 +1102,36 @@
     let collapsedGroups = { hisse: true, emtia: true, doviz: true, kripto: true, fon: true };
     let autoSyncTimer = null;
 
+    // Kayıtlı/yüklenen veriyi açarken eksik bölümler için kullanılacak BOŞ varsayılanlar.
+    // (getDefaultState örnek portföy içerir; sadece ilk açılışta ve "Örnek Veriyi Yükle"de kullanılır.)
+    function getEmptyState() {
+      return {
+        ...getDefaultState(),
+        assets: [], deposits: [], budget: [], goals: [], history: [],
+        budgetLimits: {}
+      };
+    }
+
+    // Eksik bölümleri boş doldurur; asla örnek veri eklemez
+    function mergeWithDefaults(data) {
+      const base = getEmptyState();
+      const defaultRates = { ...base.rates }; // Object.assign base'i değiştireceği için önce kopyala
+      const src = (data && typeof data === "object") ? data : {};
+      const merged = Object.assign(base, src);
+      ["assets", "deposits", "budget", "goals", "history"].forEach(k => {
+        if (!Array.isArray(merged[k])) merged[k] = [];
+      });
+      merged.rates = Object.assign(defaultRates, (src.rates && typeof src.rates === "object") ? src.rates : {});
+      if (!Array.isArray(merged.locations) || !merged.locations.length) merged.locations = [...DEFAULT_LOCATIONS];
+      if (!merged.budgetLimits || typeof merged.budgetLimits !== "object") merged.budgetLimits = {};
+      return merged;
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return getDefaultState();
-        const parsed = JSON.parse(raw);
-        const merged = Object.assign(getDefaultState(), parsed);
-        if (!Array.isArray(merged.locations) || !merged.locations.length) {
-          merged.locations = [...DEFAULT_LOCATIONS];
-        }
-        return merged;
+        return mergeWithDefaults(JSON.parse(raw));
       } catch (e) {
         return getDefaultState();
       }
@@ -1529,7 +1549,7 @@
 
     function fmtPct(v) {
       const n = Number(v) || 0;
-      return (n >= 0 ? "+" : "") + "%" + n.toLocaleString("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+      return (n >= 0 ? "+" : "−") + "%" + Math.abs(n).toLocaleString("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
     }
 
     // =========================================================================
@@ -1563,7 +1583,7 @@
       document.getElementById("hero-cost").textContent = fmtMoney(summary.totalCost);
       const badge = document.getElementById("hero-pnl-badge");
       badge.className = "badge num " + (summary.totalPnl >= 0 ? "pos" : "neg");
-      badge.textContent = `${summary.totalPnl >= 0 ? "+" : ""}${fmtMoney(summary.totalPnl)} (${fmtPct(summary.totalPnlPct)})`;
+      badge.textContent = `${fmtSigned(summary.totalPnl)} (${fmtPct(summary.totalPnlPct)})`;
       const hasSells = state.assets.some(a => (a.lots || []).some(l => l.type === "sell"));
       document.getElementById("hero-realized-row").style.display = hasSells ? "block" : "none";
       const realEl = document.getElementById("hero-realized");
@@ -1608,7 +1628,7 @@
         locEl.innerHTML = locs.slice(0, 10).map(([loc, val]) => {
           const pct = summary.totalValue > 0 ? (val / summary.totalValue) * 100 : 0;
           return `
-            <div class="loc-row" style="cursor:pointer;" onclick="openLocationDetailModal('${escapeAttr(loc)}')">
+            <div class="loc-row" style="cursor:pointer;" onclick="openLocationDetailModal('${escapeJsArg(loc)}')">
               <div style="min-width:0; flex:1;">
                 <div style="font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHTML(loc)} <span class="xs muted">›</span></div>
                 <div class="bar-track" style="margin-top:4px; height:5px;">
@@ -1876,7 +1896,7 @@
       if (!allLocs.includes(activeLocationFilter)) activeLocationFilter = "ALL";
 
       chipsEl.innerHTML = allLocs.map(loc => `
-        <button class="chip ${activeLocationFilter === loc ? 'active' : ''}" onclick="setLocationFilter('${escapeAttr(loc)}')">
+        <button class="chip ${activeLocationFilter === loc ? 'active' : ''}" onclick="setLocationFilter('${escapeJsArg(loc)}')">
           ${loc === "ALL" ? "Tümü" : escapeHTML(loc)}
         </button>
       `).join("");
@@ -2127,23 +2147,71 @@
 
       const goalsEl = document.getElementById("goals-list");
       goalsEl.innerHTML = state.goals.length ? state.goals.map(g => {
-        const cur = g.linkedToPortfolio ? summary.totalValue : (Number(g.current) || 0);
-        const tgt = Math.max(1, Number(g.target) || 1);
+        const gc = goalCurrency(g);
+        const rate = goalRate(gc);
+        // Portföye bağlıysa toplam net varlık bugünkü kurla hedefin para birimine çevrilir
+        const cur = g.linkedToPortfolio ? (rate > 0 ? summary.totalValue / rate : 0) : (Number(g.current) || 0);
+        const tgt = Math.max(0.01, Number(g.target) || 0.01);
         const pct = Math.min(100, (cur / tgt) * 100);
+        const tlLine = gc !== "TRY" && rate > 0
+          ? `<div class="xs muted num" style="margin-bottom:5px;">≈ ${fmtMoney(cur * rate, true)} / ${fmtMoney(tgt * rate, true)} (bugünkü kurla)</div>` : "";
+        let dateLine = "";
+        if (g.targetDate) {
+          const days = daysBetween(todayISO(), g.targetDate);
+          const remaining = Math.max(0, tgt - cur);
+          if (g.targetDate < todayISO()) {
+            dateLine = `<div class="xs neg" style="margin-top:5px;">Hedef tarihi (${g.targetDate}) geçti${remaining > 0 ? ` • kalan ${fmtGoal(remaining, gc)}` : ""}</div>`;
+          } else if (remaining <= 0) {
+            dateLine = `<div class="xs pos" style="margin-top:5px;">🎉 Hedefe ulaşıldı (${g.targetDate})</div>`;
+          } else {
+            const months = Math.max(1, days / 30.44);
+            dateLine = `<div class="xs muted" style="margin-top:5px;">Kalan ${months >= 1.5 ? Math.round(months) + " ay" : days + " gün"} • ayda ~<strong class="num" style="color:var(--text);">${fmtGoal(remaining / months, gc)}</strong> birikim gerekiyor</div>`;
+          }
+        }
         return `
           <div class="mini-stat" style="margin-bottom:8px;">
-            <div class="flex-between" style="margin-bottom:5px;">
-              <strong>${escapeHTML(g.title)}</strong>
-              <button class="btn btn-secondary btn-sm" style="padding:3px 7px;" onclick="deleteGoal('${g.id}')">Sil</button>
+            <div class="flex-between" style="margin-bottom:5px; gap:6px;">
+              <strong style="min-width:0;">${escapeHTML(g.title)} <span class="badge ${gc === 'USD' ? 'pos' : (gc === 'GOLD' ? 'accent' : 'blue')}" style="margin-left:4px;">${GOAL_CURRENCIES[gc].short}</span></strong>
+              <div class="flex-gap" style="gap:5px; flex-shrink:0;">
+                <button class="btn btn-secondary btn-sm" style="padding:3px 7px;" onclick="openGoalModal('${g.id}')">Düzenle</button>
+                <button class="btn btn-secondary btn-sm" style="padding:3px 7px;" onclick="deleteGoal('${g.id}')">Sil</button>
+              </div>
             </div>
-            <div class="flex-between xs muted" style="margin-bottom:5px;">
-              <span class="num">${fmtMoney(cur, true)} / ${fmtMoney(tgt, true)}</span>
-              <strong class="num" style="color:var(--accent);">%${pct.toFixed(1)}</strong>
+            <div class="flex-between xs muted" style="margin-bottom:3px;">
+              <span class="num">${fmtGoal(cur, gc)} / ${fmtGoal(tgt, gc)}${g.linkedToPortfolio ? " • portföye bağlı" : ""}</span>
+              <strong class="num" style="color:var(--accent);">%${pct.toFixed(1).replace(".", ",")}</strong>
             </div>
+            ${tlLine}
             <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%; background:var(--accent);"></div></div>
+            ${dateLine}
           </div>
         `;
       }).join("") : `<div class="small muted">Henüz hedef eklenmedi.</div>`;
+    }
+
+    // ---- Hedef para birimleri ----
+    const GOAL_CURRENCIES = {
+      USD: { label: "Dolar ($)", short: "$" },
+      TRY: { label: "Türk Lirası (₺)", short: "₺" },
+      GOLD: { label: "Gram Altın (gr)", short: "gr" }
+    };
+
+    function goalCurrency(g) {
+      return (g && GOAL_CURRENCIES[g.currency]) ? g.currency : "TRY"; // eski hedefler ₺
+    }
+
+    function goalRate(gc) {
+      if (gc === "USD") return Number(state.rates.usd) || 0;
+      if (gc === "GOLD") return Number(state.rates.gram) || 0;
+      return 1;
+    }
+
+    function fmtGoal(v, gc) {
+      if (state.privacy) return "••••••";
+      const n = Number(v) || 0;
+      if (gc === "USD") return "$" + n.toLocaleString("tr-TR", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+      if (gc === "GOLD") return n.toLocaleString("tr-TR", { maximumFractionDigits: 1 }) + " gr";
+      return "₺" + n.toLocaleString("tr-TR", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
     }
 
     function renderSettingsUI() {
@@ -2271,7 +2339,7 @@
 
     function locationChipsHTML(inputId) {
       return `<div class="chips-scroll" style="margin-top:6px;">
-        ${getLocations().map(l => `<button type="button" class="chip" onclick="document.getElementById('${inputId}').value='${escapeAttr(l)}'">${escapeHTML(l)}</button>`).join("")}
+        ${getLocations().map(l => `<button type="button" class="chip" onclick="document.getElementById('${inputId}').value='${escapeJsArg(l)}'">${escapeHTML(l)}</button>`).join("")}
       </div>`;
     }
 
@@ -2382,7 +2450,7 @@
       acEl.innerHTML = matches.map(m => {
         const cInfo = ASSET_CATEGORIES[m.cat] || ASSET_CATEGORIES.hisse;
         return `
-          <div class="ac-item" onclick="selectAssetSuggestion('${escapeAttr(m.sym)}', '${escapeAttr(m.name)}', '${escapeAttr(m.cat)}')">
+          <div class="ac-item" onclick="selectAssetSuggestion('${escapeJsArg(m.sym)}', '${escapeJsArg(m.name)}', '${escapeJsArg(m.cat)}')">
             <div class="ac-item-left">
               <span style="font-size:16px;">${cInfo.icon}</span>
               <div style="min-width:0;">
@@ -2493,8 +2561,16 @@
 
       if (!sym) { showToast("Önce bir sembol yaz (Örn: ASELS)."); return; }
 
-      // Önce yeni kaynaklar (emtia/döviz: Kapalıçarşı, fon: TEFAS); gelmezse aşağıdaki eski yönteme düşer
-      if (cat === "emtia" || cat === "doviz" || cat === "fon") {
+      // Fonlar: otomatik kaynak yok (Google Finance yanlış fiyat veriyor) — fiyat elle girilir
+      if (cat === "fon") {
+        statusEl.className = "xs muted";
+        statusEl.textContent = "ℹ️ Fon fiyatları otomatik çekilmiyor. Güncel fiyatı Enpara'dan veya tefas.gov.tr'den bakıp elle gir (ör. 0,103944).";
+        return;
+      }
+
+      // Apps Script (Google Finance) bağlıysa doğrudan eski yöntem kullanılır;
+      // bağlı değilse emtia/döviz için yedek olarak Kapalıçarşı denenir
+      if ((cat === "emtia" || cat === "doviz") && !(driveCfg.url && driveCfg.key)) {
         const qbtn = document.getElementById("btn-verify-sym");
         qbtn.disabled = true; qbtn.textContent = "⏳...";
         let quick = null;
@@ -2590,9 +2666,9 @@
 
     // =========================================================================
     // CANLI FİYAT KAYNAKLARI
-    // 1) finans.truncgil.com — Kapalıçarşı altın (gram/22 ayar/çeyrek/yarım/tam/ata) + döviz
-    // 2) api.fintables.com   — TEFAS fon fiyatları
-    // 3) Apps Script (eski yöntem) — hisse, kripto ve yukarıdakilerden gelmeyen her şey
+    // finans.truncgil.com — Kapalıçarşı altın (gram/22 ayar/çeyrek/yarım/tam/ata) + döviz (YEDEK kaynak)
+    // Sıra: Google Finance (Apps Script) asıl kaynak; Kapalıçarşı sadece yedek (Apps Script yoksa/kur gelmezse).
+    // Fonlar otomatik güncellenmez (TEFAS/Fintables engelliyor, Google Finance yanlış fiyat veriyor): elle girilir.
     // Sadece sembol/fon kodu gönderilir; portföy verisi hiçbir yere gitmez.
     // =========================================================================
     const TRUNCGIL_URL = "https://finans.truncgil.com/today.json";
@@ -2658,21 +2734,8 @@
       if (ons > 0) state.rates.ons = ons;
     }
 
-    async function fetchFintablesPrice(code) {
-      const res = await fetch(`https://api.fintables.com/funds/${encodeURIComponent(code)}/price/`);
-      if (!res.ok) throw new Error("Fon bulunamadı");
-      const j = await res.json();
-      const p = Number(j && j.price);
-      if (!(p > 0)) throw new Error("Fon fiyatı yok");
-      return { price: p, day: j.day || "" };
-    }
-
-    // Yeni varlık eklerken hızlı doğrulama: emtia/döviz/fon için yeni kaynaklar
+    // Yeni varlık eklerken hızlı doğrulama: emtia/döviz için Kapalıçarşı
     async function quickLivePrice(cat, sym) {
-      if (cat === "fon") {
-        const r = await fetchFintablesPrice(sym);
-        return { price: r.price, label: `TEFAS fonu (fiyat tarihi ${r.day || "?"})` };
-      }
       if (cat === "emtia" || cat === "doviz") {
         const d = await fetchTruncgil();
         applyTruncgilRates(d);
@@ -2686,10 +2749,11 @@
     // istenirse kurlar için çalışır. Güncellenen varlık id'lerini döndürür.
     async function refreshViaAppsScript(targetAssets, needRates) {
       const updated = new Set();
+      updated.ratesOk = false;
       const ySet = new Set(needRates ? ["USDTRY=X", "EURTRY=X", "GC=F"] : []);
       const assetMap = [];
       targetAssets.forEach(a => {
-        if (a.category === "emtia") return; // emtia gram fiyatından hesaplanır
+        if (a.category === "emtia" || a.category === "fon") return; // emtia gramdan hesaplanır, fon elle
         const ySym = mapToYahooSymbol(a.category, a.symbol);
         ySet.add(ySym);
         assetMap.push({ asset: a, ySym });
@@ -2709,6 +2773,7 @@
           state.rates.ons = Number(q["GC=F"].price);
           if (state.rates.usd > 0) state.rates.gram = Number(((state.rates.ons / 31.1034768) * state.rates.usd).toFixed(2));
         }
+        updated.ratesOk = !!(q["USDTRY=X"]?.price > 0 && q["GC=F"]?.price > 0);
       }
       assetMap.forEach(({ asset, ySym }) => {
         if (q[ySym]?.price > 0) {
@@ -2729,46 +2794,41 @@
       const notes = [];
 
       try {
-        // 1) Kapalıçarşı: kurlar + altın + döviz
-        let tg = null;
-        try { tg = await fetchTruncgil(); } catch (e) { notes.push("Kapalıçarşı kaynağına ulaşılamadı"); }
-        if (tg) {
-          applyTruncgilRates(tg);
-          state.assets.forEach(a => {
-            const p = truncgilAssetPrice(tg, a);
-            if (p > 0) { a.currentPrice = roundPrice(p); updated.add(a.id); counts.kapalicarsi++; }
-          });
+        // Fonlar otomatik güncellenmez: TEFAS/Fintables erişimi engelliyor, Google Finance ise
+        // fon kodlarını başka menkul kıymetlerle karıştırıp YANLIŞ fiyat veriyor. Fon fiyatı elle girilir.
+        const fonCount = state.assets.filter(a => a.category === "fon").length;
+
+        // 1) Asıl kaynak: Google Finance (Apps Script) — kurlar, döviz, hisse, kripto.
+        //    Banka altın/döviz fiyatlarına daha yakın (kullanıcı tercihi).
+        let ratesOk = false;
+        if (driveCfg.url && driveCfg.key) {
+          try {
+            const viaScript = await refreshViaAppsScript(state.assets, true);
+            viaScript.forEach(id => updated.add(id));
+            counts.appsScript = viaScript.size;
+            ratesOk = viaScript.ratesOk;
+          } catch (e) {
+            notes.push("Apps Script: " + e.message);
+          }
+        } else {
+          notes.push("Hisse/kripto için Ayarlar'dan Apps Script bağlantısı gerekli");
         }
 
-        // 2) TEFAS fonları
-        const fonAssets = state.assets.filter(a => a.category === "fon");
-        const fonResults = await Promise.allSettled(fonAssets.map(a => fetchFintablesPrice(a.symbol)));
-        fonResults.forEach((r, i) => {
-          if (r.status === "fulfilled") {
-            fonAssets[i].currentPrice = roundPrice(r.value.price);
-            updated.add(fonAssets[i].id);
-            counts.fon++;
-          }
-        });
-
-        // 3) Gelmeyenler için eski yöntem (Apps Script)
-        const remaining = state.assets.filter(a => !updated.has(a.id) && a.category !== "emtia");
-        const needRates = !tg;
-        if (remaining.length || needRates) {
-          if (driveCfg.url && driveCfg.key) {
-            try {
-              const viaScript = await refreshViaAppsScript(remaining, needRates);
-              viaScript.forEach(id => updated.add(id));
-              counts.appsScript = viaScript.size;
-            } catch (e) {
-              notes.push("Apps Script: " + e.message);
-            }
-          } else if (remaining.length) {
-            notes.push("Hisse/kripto için Ayarlar'dan Apps Script bağlantısı gerekli");
+        // 2) Yedek: Apps Script yoksa veya kur gelmediyse Kapalıçarşı (kurlar + altın + döviz)
+        if (!ratesOk) {
+          let tg = null;
+          try { tg = await fetchTruncgil(); } catch (e) { notes.push("Yedek Kapalıçarşı kaynağına da ulaşılamadı"); }
+          if (tg) {
+            applyTruncgilRates(tg);
+            state.assets.forEach(a => {
+              if (updated.has(a.id)) return;
+              const p = truncgilAssetPrice(tg, a);
+              if (p > 0) { a.currentPrice = roundPrice(p); updated.add(a.id); counts.kapalicarsi++; }
+            });
           }
         }
 
-        // Kapalıçarşı'da karşılığı olmayan emtia: gram fiyatından hesapla (eski yöntem)
+        // 3) Altınlar gram fiyatından hesaplanır (çeyrek/yarım/tam için çarpan)
         state.assets.forEach(a => {
           if (a.category === "emtia" && !updated.has(a.id) && state.rates.gram > 0) {
             const p = getEmtiaPriceFromGram(a.symbol, state.rates.gram);
@@ -2777,14 +2837,14 @@
         });
 
         saveState();
-        const missing = state.assets.filter(a => !updated.has(a.id)).map(a => a.symbol);
+        const missing = state.assets.filter(a => !updated.has(a.id) && a.category !== "fon").map(a => a.symbol);
         const parts = [];
-        if (counts.kapalicarsi) parts.push(`Kapalıçarşı ${counts.kapalicarsi}`);
-        if (counts.fon) parts.push(`TEFAS ${counts.fon}`);
-        if (counts.appsScript) parts.push(`Apps Script ${counts.appsScript}`);
+        if (counts.appsScript) parts.push(`Google Finance ${counts.appsScript}`);
         if (counts.hesap) parts.push(`gramdan hesap ${counts.hesap}`);
+        if (counts.kapalicarsi) parts.push(`yedek Kapalıçarşı ${counts.kapalicarsi}`);
         let msg = updated.size ? `✅ ${updated.size} varlık güncellendi (${parts.join(", ")}).` : "⚠️ Hiçbir varlığın fiyatı güncellenemedi.";
         if (missing.length) msg += ` Güncellenemeyen: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? "…" : ""}.`;
+        if (fonCount) msg += ` ${fonCount} fonun fiyatı elle güncellenir.`;
         if (notes.length) msg += " " + notes.join(" • ");
         showToast(msg);
       } catch (e) {
@@ -2944,7 +3004,7 @@
           <label>Nerede? (Konum / Kurum)</label>
           <input id="lot-loc" class="input" value="${escapeAttr(defaultLoc)}" placeholder="Örn: Enpara, Halkbank, Ziraat Bankası, Ev" />
           <div id="lot-held-chips" class="chips-scroll" style="margin-top:6px; ${t === "sell" ? "" : "display:none;"}">
-            ${s.locations.map(l => `<button type="button" class="chip" onclick="pickSellLocation('${asset.id}', '${escapeAttr(l.location)}', ${Number(l.qty)})">${escapeHTML(l.location)} (${fmtNum(l.qty, 4)})</button>`).join("") || `<span class="xs muted">Elde miktar yok.</span>`}
+            ${s.locations.map(l => `<button type="button" class="chip" onclick="pickSellLocation('${asset.id}', '${escapeJsArg(l.location)}', ${Number(l.qty)})">${escapeHTML(l.location)} (${fmtNum(l.qty, 4)})</button>`).join("") || `<span class="xs muted">Elde miktar yok.</span>`}
           </div>
           <div id="lot-all-chips" style="${t === "sell" ? "display:none;" : ""}">${locationChipsHTML("lot-loc")}</div>
         </div>
@@ -3101,7 +3161,7 @@
           <label>Nereden? (Kaynak Hesap / Konum)</label>
           <input id="tr-from" class="input" value="${escapeAttr(defaultFrom)}" placeholder="Örn: Enpara" />
           <div class="chips-scroll" style="margin-top:6px;">
-            ${locOpts.map(l => `<button type="button" class="chip" onclick="selectTransferFrom('${escapeAttr(l.location)}', ${Number(l.qty)})">${escapeHTML(l.location)} (${fmtNum(l.qty, 4)})</button>`).join("")}
+            ${locOpts.map(l => `<button type="button" class="chip" onclick="selectTransferFrom('${escapeJsArg(l.location)}', ${Number(l.qty)})">${escapeHTML(l.location)} (${fmtNum(l.qty, 4)})</button>`).join("")}
           </div>
         </div>
         <div class="field">
@@ -3594,8 +3654,8 @@
       const row = (type, c) => `
         <div class="flex-between" style="gap:8px; padding:6px 0; border-bottom:1px solid var(--border);">
           <span class="small" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis;">${escapeHTML(c)}</span>
-          ${type === "expense" ? `<input type="number" min="0" step="any" class="input" style="width:110px; padding:6px 8px;" placeholder="Limit yok" value="${getBudgetLimit(c) || ""}" onchange="setBudgetLimit('${escapeAttr(c)}', this.value)" />` : ""}
-          <button class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="removeBudgetCategory('${type}', '${escapeAttr(c)}')">✕</button>
+          ${type === "expense" ? `<input type="number" min="0" step="any" class="input" style="width:110px; padding:6px 8px;" placeholder="Limit yok" value="${getBudgetLimit(c) || ""}" onchange="setBudgetLimit('${escapeJsArg(c)}', this.value)" />` : ""}
+          <button class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="removeBudgetCategory('${type}', '${escapeJsArg(c)}')">✕</button>
         </div>`;
       openModal("🏷️ Kategoriler & Aylık Limitler", `
         <div class="xs muted" style="margin-bottom:8px;">Gider kategorilerine aylık limit yazabilirsin (boş = limit yok). Limitin %80'ine gelince ve aşınca uyarır. Kategori silmek eski kayıtları değiştirmez.</div>
@@ -3658,29 +3718,83 @@
       showToast(n > 0 ? `${cat} limiti: ${fmtMoney(n, true)}/ay` : `${cat} limiti kaldırıldı.`);
     }
 
-    function openGoalModal() {
-      openModal("Yeni Hedef Ekle", `
-        <div class="field"><label>Hedef Adı</label><input id="g-title" class="input" placeholder="Örn: Ev Peşinatı, 5 Milyon ₺" /></div>
-        <div class="field"><label>Hedef Tutar (₺)</label><input id="g-target" type="number" step="any" class="input" placeholder="1000000" /></div>
+    function openGoalModal(id = null) {
+      const g = id ? state.goals.find(x => x.id === id) : null;
+      const gc = g ? goalCurrency(g) : "USD"; // yeni hedeflerde varsayılan dolar
+      const linked = g ? !!g.linkedToPortfolio : true;
+      openModal(g ? "Hedefi Düzenle" : "Yeni Hedef Ekle", `
+        <div class="field"><label>Hedef Adı</label><input id="g-title" class="input" placeholder="Örn: Ev Peşinatı, 100 Bin $" value="${g ? escapeAttr(g.title) : ""}" /></div>
+        <div class="field">
+          <label>Para Birimi</label>
+          <select id="g-ccy" data-prev="${gc}" onchange="onGoalCurrencyChange()">
+            ${Object.entries(GOAL_CURRENCIES).map(([k, v]) => `<option value="${k}" ${k === gc ? "selected" : ""}>${v.label}</option>`).join("")}
+          </select>
+          <div id="g-ccy-convert" class="xs muted" style="margin-top:6px; display:none;"></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label id="g-target-lbl">Hedef Tutar (${GOAL_CURRENCIES[gc].short})</label><input id="g-target" type="number" step="any" min="0" class="input" placeholder="60000" value="${g ? g.target : ""}" /></div>
+          <div class="field"><label>Hedef Tarihi (isteğe bağlı)</label><input id="g-date" type="date" class="input" value="${g && g.targetDate ? g.targetDate : ""}" /></div>
+        </div>
         <div class="switch-row" style="margin-bottom:10px;">
           <div class="small">Toplam Portföye Otomatik Bağla</div>
-          <label class="switch"><input type="checkbox" id="g-linked" checked onchange="document.getElementById('g-cur-wrap').style.display=this.checked?'none':'block'" /><span class="slider"></span></label>
+          <label class="switch"><input type="checkbox" id="g-linked" ${linked ? "checked" : ""} onchange="document.getElementById('g-cur-wrap').style.display=this.checked?'none':'block'" /><span class="slider"></span></label>
         </div>
-        <div class="field" id="g-cur-wrap" style="display:none;"><label>Mevcut Birikim (₺)</label><input id="g-cur" type="number" step="any" class="input" value="0" /></div>
-        <button class="btn btn-primary btn-block" onclick="submitGoal()">Hedefi Kaydet</button>
+        <div class="field" id="g-cur-wrap" style="display:${linked ? "none" : "block"};"><label id="g-cur-lbl">Mevcut Birikim (${GOAL_CURRENCIES[gc].short})</label><input id="g-cur" type="number" step="any" min="0" class="input" value="${g ? (Number(g.current) || 0) : 0}" /></div>
+        <div class="xs muted" style="margin-bottom:10px;">Portföye bağlı hedeflerde toplam net varlık, o günkü kurla seçili para birimine çevrilir.</div>
+        <button class="btn btn-primary btn-block" onclick="submitGoal('${id || ""}')">Hedefi Kaydet</button>
       `);
     }
 
-    function submitGoal() {
+    // Para birimi değişince etiketleri günceller ve tutarları bugünkü kurla çevirmeyi teklif eder
+    function onGoalCurrencyChange() {
+      const sel = document.getElementById("g-ccy");
+      const from = sel.dataset.prev, to = sel.value;
+      document.getElementById("g-target-lbl").textContent = `Hedef Tutar (${GOAL_CURRENCIES[to].short})`;
+      document.getElementById("g-cur-lbl").textContent = `Mevcut Birikim (${GOAL_CURRENCIES[to].short})`;
+      const box = document.getElementById("g-ccy-convert");
+      const t = parseFloat(document.getElementById("g-target").value) || 0;
+      const rf = goalRate(from), rt = goalRate(to);
+      if (from !== to && t > 0 && rf > 0 && rt > 0) {
+        const conv = t * rf / rt;
+        box.style.display = "block";
+        box.innerHTML = `Girdiğin ${fmtGoal(t, from)} bugünkü kurla ≈ <strong class="num">${fmtGoal(conv, to)}</strong>.
+          <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px; font-size:11px; margin-left:4px;" onclick="applyGoalConversion('${from}', '${to}')">↔ Çevir</button>`;
+      } else {
+        box.style.display = "none";
+        sel.dataset.prev = to;
+      }
+    }
+
+    function applyGoalConversion(from, to) {
+      const rf = goalRate(from), rt = goalRate(to);
+      if (!(rf > 0 && rt > 0)) return;
+      ["g-target", "g-cur"].forEach(idEl => {
+        const el = document.getElementById(idEl);
+        const v = parseFloat(el.value) || 0;
+        if (v > 0) el.value = Number((v * rf / rt).toFixed(to === "GOLD" ? 2 : 0));
+      });
+      const sel = document.getElementById("g-ccy");
+      sel.dataset.prev = to;
+      document.getElementById("g-ccy-convert").style.display = "none";
+      showToast(`Tutarlar bugünkü kurla ${GOAL_CURRENCIES[to].short} cinsine çevrildi.`);
+    }
+
+    function submitGoal(id) {
       const title = document.getElementById("g-title").value.trim();
       const target = parseFloat(document.getElementById("g-target").value);
       const linked = document.getElementById("g-linked").checked;
       const current = parseFloat(document.getElementById("g-cur").value) || 0;
+      const currency = document.getElementById("g-ccy").value;
+      const targetDate = document.getElementById("g-date").value || "";
       if (!title || !(target > 0)) { showToast("Hedef adı ve tutar gir."); return; }
-      state.goals.push({ id: uid(), title, target, current, linkedToPortfolio: linked });
+      if (goalRate(currency) <= 0) { showToast("Bu para birimi için kur yok. Önce kurları güncelle."); return; }
+      const rec = { title, target, current, linkedToPortfolio: linked, currency, targetDate };
+      const existing = id ? state.goals.find(x => x.id === id) : null;
+      if (existing) Object.assign(existing, rec);
+      else state.goals.push({ id: uid(), ...rec });
       saveState();
       closeModal();
-      showToast("Hedef eklendi.");
+      showToast(existing ? "Hedef güncellendi." : "Hedef eklendi.");
     }
 
     function deleteGoal(id) {
@@ -3692,6 +3806,7 @@
         () => {
           state.goals = state.goals.filter(x => x.id !== id);
           saveState();
+          closeModal();
           showToast("Hedef silindi.");
         }
       );
@@ -3995,7 +4110,7 @@ function doPost(e) {
         "Şu anki veriler bu yedekle değiştirilir (önce şu anki hali de yedeğe alınır). Sonra Drive'a gönderebilirsin.",
         () => {
           const current = JSON.parse(JSON.stringify(state));
-          state = Object.assign(getDefaultState(), bk.state);
+          state = mergeWithDefaults(bk.state);
           saveSyncBackup("cihaz", current);
           saveState();
           closeModal();
@@ -4018,7 +4133,7 @@ function doPost(e) {
     const SYNC_IGNORED_KEYS = ["updatedAt", "theme", "privacy", "baseCurrency"];
     function sameSyncContent(a, b) {
       const strip = obj => {
-        const o = Object.assign(getDefaultState(), JSON.parse(JSON.stringify(obj || {})));
+        const o = mergeWithDefaults(JSON.parse(JSON.stringify(obj || {})));
         SYNC_IGNORED_KEYS.forEach(k => delete o[k]);
         return stableStringify(o);
       };
@@ -4027,7 +4142,7 @@ function doPost(e) {
 
     function applyRemoteState(data, rev) {
       saveSyncBackup("cihaz", JSON.parse(JSON.stringify(state)));
-      state = Object.assign(getDefaultState(), data);
+      state = mergeWithDefaults(data);
       if (!Array.isArray(state.locations) || !state.locations.length) state.locations = [...DEFAULT_LOCATIONS];
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       driveCfg.remoteRev = rev;
@@ -4209,7 +4324,7 @@ function doPost(e) {
         try {
           const parsed = JSON.parse(reader.result);
           if (!parsed.assets) throw new Error("Geçersiz dosya");
-          state = Object.assign(getDefaultState(), parsed);
+          state = mergeWithDefaults(parsed);
           saveState();
           showToast("Yedek başarıyla yüklendi!");
         } catch (err) {
@@ -4278,8 +4393,18 @@ function doPost(e) {
     function escapeHTML(str) {
       return String(str || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     }
+    // HTML öznitelik değeri için (value="..."): sadece HTML kaçışı
     function escapeAttr(str) {
-      return escapeHTML(str).replace(/'/g, "\\'");
+      return escapeHTML(str);
+    }
+
+    // onclick="fn('...')" içindeki metin argümanı için: önce JS kaçışı (\ ve '), sonra HTML kaçışı.
+    // Tarayıcı &#39; değerini ' olarak çözünce JS tarafında \' kalır, tırnaklı isimler kırılmaz.
+    function escapeJsArg(str) {
+      return escapeHTML(String(str == null ? "" : str)
+        .replace(/\\/g, "\\\\")
+        .replace(/'/g, "\\'")
+        .replace(/\r?\n/g, "\\n"));
     }
 
     // =========================================================================
