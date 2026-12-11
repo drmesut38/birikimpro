@@ -568,6 +568,9 @@
           <div class="small muted">Maliyet: <strong id="hero-cost" class="num" style="color:var(--text);">₺0,00</strong></div>
           <div id="hero-pnl-badge" class="badge pos num">+₺0,00 (%0,0)</div>
         </div>
+        <div id="hero-realized-row" class="small muted" style="margin-top:4px; display:none;">
+          Satışlardan gerçekleşen K/Z: <strong id="hero-realized" class="num">₺0,00</strong>
+        </div>
       </section>
 
       <!-- Live Rates Strip -->
@@ -605,7 +608,7 @@
         <div class="card-header">
           <div class="card-title">📈 Portföy Geçmişi</div>
           <div class="flex-gap" style="gap:6px;">
-            <button class="btn btn-secondary btn-sm" style="padding:4px 8px; font-size:11px;" title="Alım tarihlerinden yeniden hesapla" onclick="rebuildHistoryFromLots()">🔄 Hesapla</button>
+            <button class="btn btn-secondary btn-sm" style="padding:4px 8px; font-size:11px;" title="Gerçek kayıtlardan önceki eski günleri alış fiyatlarından tahminle doldurur" onclick="rebuildHistoryFromLots()">🔄 Eskiyi Doldur</button>
             <button class="btn btn-secondary btn-sm" style="padding:4px 8px; font-size:11px;" onclick="savePortfolioSnapshot()">+ Kaydet</button>
           </div>
         </div>
@@ -1120,7 +1123,7 @@
       const t = todayISO();
       state.history = state.history || [];
       const idx = state.history.findIndex(h => h.date === t);
-      if (idx >= 0) state.history[idx].totalTRY = s.totalValue;
+      if (idx >= 0) state.history[idx] = { date: t, totalTRY: s.totalValue }; // gerçek değer: tahmini işareti kalkar
       else state.history.push({ date: t, totalTRY: s.totalValue });
     }
 
@@ -1189,10 +1192,16 @@
     // FINANCIAL CALCULATIONS
     // =========================================================================
     function computeAssetStats(asset) {
-      const lots = (asset.lots || []).slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+      // Aynı gün içindeki hareketler giriş sırasına göre işlenir (önce alım, sonra satış gibi)
+      const lots = (asset.lots || []).slice().sort((a, b) =>
+        (a.date || "").localeCompare(b.date || "") || ((a.createdAt || 0) - (b.createdAt || 0)));
       let qty = 0;
       let totalCost = 0;
+      let realizedPnl = 0;
+      const lotRealized = {};
+      const issues = []; // tutarsızlıklar: elde olandan fazla satış / konumda olmayanı transfer
       const locMap = {};
+      const EPS = 1e-6;
 
       for (const l of lots) {
         const q = Number(l.qty) || 0;
@@ -1202,11 +1211,23 @@
         if (l.type === "transfer") {
           const fromLoc = (l.fromLocation || "Belirtilmemiş").trim() || "Belirtilmemiş";
           const toLoc = (l.toLocation || l.location || "Belirtilmemiş").trim() || "Belirtilmemiş";
-          locMap[fromLoc] = (locMap[fromLoc] || 0) - q;
+          const avail = locMap[fromLoc] || 0;
+          if (q > avail + EPS) {
+            issues.push({ lotId: l.id, msg: `${l.date || "?"} tarihli transferde ${fmtNum(q, 4)} aktarılmış, ama o tarihte "${fromLoc}" konumunda ${fmtNum(Math.max(0, avail), 4)} var.` });
+          }
+          locMap[fromLoc] = avail - q;
           locMap[toLoc] = (locMap[toLoc] || 0) + q;
         } else if (l.type === "sell") {
           const avgBefore = qty > 0 ? totalCost / qty : 0;
+          if (q > qty + EPS) {
+            issues.push({ lotId: l.id, msg: `${l.date || "?"} tarihli satışta ${fmtNum(q, 4)} satılmış, ama o tarihte elde toplam ${fmtNum(qty, 4)} var.` });
+          } else if (q > (locMap[loc] || 0) + EPS) {
+            issues.push({ lotId: l.id, msg: `${l.date || "?"} tarihli satışta "${loc}" konumundan ${fmtNum(q, 4)} satılmış, ama orada ${fmtNum(Math.max(0, locMap[loc] || 0), 4)} var.` });
+          }
           const sellQ = Math.min(q, qty);
+          const r = sellQ * (p - avgBefore);
+          realizedPnl += r;
+          lotRealized[l.id] = r;
           qty -= sellQ;
           totalCost -= avgBefore * sellQ;
           locMap[loc] = (locMap[loc] || 0) - q;
@@ -1229,7 +1250,32 @@
         .map(([location, q]) => ({ location, qty: q, value: q * curPrice }))
         .sort((a, b) => b.value - a.value);
 
-      return { qty, totalCost, avgCost, value, pnl, pnlPct, locations };
+      return { qty, totalCost, avgCost, value, pnl, pnlPct, locations, realizedPnl, lotRealized, issues };
+    }
+
+    // Bir varlığın hareketlerini değiştirir; değişiklik yeni bir tutarsızlık yaratırsa geri alır.
+    // Eski verideki mevcut tutarsızlıklar engel olmaz, sadece yenisi eklenemez.
+    function applyLotChangeSafely(asset, mutate) {
+      const backup = JSON.stringify(asset.lots || []);
+      const beforeMsgs = new Set(computeAssetStats(asset).issues.map(i => i.msg));
+      const beforeCount = beforeMsgs.size;
+      mutate();
+      const after = computeAssetStats(asset).issues;
+      if (after.length > beforeCount) {
+        asset.lots = JSON.parse(backup);
+        const fresh = after.find(i => !beforeMsgs.has(i.msg)) || after[after.length - 1];
+        showToast("Kaydedilmedi: " + fresh.msg);
+        return false;
+      }
+      return true;
+    }
+
+    function removeLinkedDepositMove(lot) {
+      if (!lot || !lot.depositId || !lot.depositMoveId) return;
+      const dep = state.deposits.find(d => d.id === lot.depositId);
+      if (dep && Array.isArray(dep.movements)) {
+        dep.movements = dep.movements.filter(m => m.id !== lot.depositMoveId);
+      }
     }
 
     function daysBetween(startStr, endStr) {
@@ -1314,7 +1360,7 @@
     }
 
     function computePortfolioSummary() {
-      let assetsValue = 0, assetsCost = 0;
+      let assetsValue = 0, assetsCost = 0, realizedPnl = 0;
       const byCat = { hisse: 0, emtia: 0, doviz: 0, kripto: 0, fon: 0 };
       const byLocation = {};
 
@@ -1322,6 +1368,7 @@
         const s = computeAssetStats(a);
         assetsValue += s.value;
         assetsCost += s.totalCost;
+        realizedPnl += s.realizedPnl;
         byCat[a.category] = (byCat[a.category] || 0) + s.value;
         for (const loc of s.locations) {
           byLocation[loc.location] = (byLocation[loc.location] || 0) + loc.value;
@@ -1345,7 +1392,7 @@
       const totalPnlPct = totalCost > 0 ? (totalPnl / totalCost) * 100 : 0;
 
       return {
-        totalValue, totalCost, totalPnl, totalPnlPct,
+        totalValue, totalCost, totalPnl, totalPnlPct, realizedPnl,
         assetsValue, assetsCost, byCat, byLocation,
         depositsValue, depositsPrincipal, depositsExpectedNet, depositsAccruedNet
       };
@@ -1493,6 +1540,11 @@
       const badge = document.getElementById("hero-pnl-badge");
       badge.className = "badge num " + (summary.totalPnl >= 0 ? "pos" : "neg");
       badge.textContent = `${summary.totalPnl >= 0 ? "+" : ""}${fmtMoney(summary.totalPnl)} (${fmtPct(summary.totalPnlPct)})`;
+      const hasSells = state.assets.some(a => (a.lots || []).some(l => l.type === "sell"));
+      document.getElementById("hero-realized-row").style.display = hasSells ? "block" : "none";
+      const realEl = document.getElementById("hero-realized");
+      realEl.className = "num " + (summary.realizedPnl >= 0 ? "pos" : "neg");
+      realEl.textContent = `${summary.realizedPnl >= 0 ? "+" : ""}${fmtMoney(summary.realizedPnl)}`;
 
       const r = state.rates;
       document.getElementById("rates-strip").innerHTML = `
@@ -1620,15 +1672,29 @@
       return points;
     }
 
+    // Gerçek kayıtlara asla dokunmaz; sadece ilk gerçek kayıttan ÖNCEKİ tarihleri
+    // alış fiyatlarından tahmin edip "est" (tahmini) işaretiyle ekler.
     function rebuildHistoryFromLots() {
-      const pts = buildHistorySeriesFromLots();
-      if (!pts.length) {
-        showToast("Hesaplanacak alım/mevduat tarihi bulunamadı.");
+      const realPts = (state.history || []).filter(h => !h.est);
+      const firstReal = realPts.map(h => h.date).sort()[0] || todayISO();
+      const estPts = buildHistorySeriesFromLots().filter(p => p.source === "calc" && p.date < firstReal);
+      if (!estPts.length) {
+        showToast(`Doldurulacak eski tarih yok — gerçek kayıtların ${firstReal} tarihinden başlıyor.`);
         return;
       }
-      state.history = pts.map(p => ({ date: p.date, totalTRY: Number(p.totalTRY.toFixed(2)) }));
+      state.history = realPts
+        .concat(estPts.map(p => ({ date: p.date, totalTRY: Number(p.totalTRY.toFixed(2)), est: true })))
+        .sort((a, b) => a.date.localeCompare(b.date));
       saveState();
-      showToast(`Portföy geçmişi ${pts.length} tarih için yeniden hesaplandı!`);
+      showToast(`${estPts.length} eski tarih tahmini olarak eklendi (kesik çizgi). Gerçek kayıtlara dokunulmadı.`);
+    }
+
+    function clearEstimatedHistory() {
+      const n = (state.history || []).filter(h => h.est).length;
+      if (!n) return;
+      state.history = state.history.filter(h => !h.est);
+      saveState();
+      showToast(`${n} tahmini nokta kaldırıldı.`);
     }
 
     let _chartCoords = [];
@@ -1643,7 +1709,7 @@
       const guide = document.getElementById("chart-guide-line");
       const dot = document.getElementById("chart-active-dot");
 
-      if (dateEl) dateEl.textContent = c.date;
+      if (dateEl) dateEl.textContent = c.date + (c.est ? " · tahmini" : "");
       if (valEl) valEl.textContent = fmtMoney(c.totalTRY);
       if (pctEl) {
         const diff = _chartFirstVal > 0 ? ((c.totalTRY - _chartFirstVal) / _chartFirstVal) * 100 : 0;
@@ -1682,22 +1748,22 @@
       // Merge saved history with today's live value
       const mapByDate = {};
       (state.history || []).forEach(h => {
-        if (h.date) mapByDate[h.date] = Number(h.totalTRY) || 0;
+        if (h.date) mapByDate[h.date] = { totalTRY: Number(h.totalTRY) || 0, est: !!h.est };
       });
-      mapByDate[todayISO()] = currentVal;
+      mapByDate[todayISO()] = { totalTRY: currentVal, est: false };
 
       let pts = Object.entries(mapByDate)
-        .map(([date, totalTRY]) => ({ date, totalTRY }))
+        .map(([date, v]) => ({ date, totalTRY: v.totalTRY, est: v.est }))
         .sort((a, b) => a.date.localeCompare(b.date));
 
       if (pts.length < 2) {
-        // Auto-build from lots if user has fewer than 2 points
-        const autoPts = buildHistorySeriesFromLots();
+        // Yeterli gerçek kayıt yoksa geçici tahmini seri göster (kaydedilmez)
+        const autoPts = buildHistorySeriesFromLots().map(p => ({ ...p, est: p.source === "calc" }));
         if (autoPts.length >= 2) pts = autoPts;
       }
 
       if (pts.length < 2) {
-        el.innerHTML = `<div class="small muted">Grafik için en az 2 tarih kaydı gerekli. Varlık ekledikçe veya "🔄 Hesapla" butonuna bastıkça grafik oluşur.</div>`;
+        el.innerHTML = `<div class="small muted">Grafik için en az 2 tarih kaydı gerekli. Uygulamayı farklı günlerde kullandıkça grafik oluşur; "🔄 Eskiyi Doldur" ile alım tarihlerinden tahmini eski noktalar ekleyebilirsin.</div>`;
         return;
       }
 
@@ -1718,6 +1784,16 @@
 
       const linePath = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
       const areaPath = `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${h - 4} L${coords[0].x.toFixed(1)},${h - 4} Z`;
+      // Tahmini nokta içeren aralıklar kesik, gerçek aralıklar düz çizilir
+      const seg = (dashed) => coords.slice(1).map((c, i) => {
+        const p = coords[i];
+        const isDashed = p.est || c.est;
+        return isDashed === dashed ? `M${p.x.toFixed(1)},${p.y.toFixed(1)} L${c.x.toFixed(1)},${c.y.toFixed(1)}` : "";
+      }).join(" ");
+      const solidPath = seg(false);
+      const dashedPath = seg(true);
+      const hasEst = pts.some(p => p.est);
+      const savedEst = (state.history || []).some(h => h.est);
 
       const last = coords[coords.length - 1];
       const diffPct = _chartFirstVal > 0 ? ((last.totalTRY - _chartFirstVal) / _chartFirstVal) * 100 : 0;
@@ -1744,15 +1820,21 @@
             </linearGradient>
           </defs>
           <path d="${areaPath}" fill="url(#areaGrad)" />
-          <path d="${linePath}" fill="none" stroke="#f5c542" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+          ${solidPath ? `<path d="${solidPath}" fill="none" stroke="#f5c542" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />` : ""}
+          ${dashedPath ? `<path d="${dashedPath}" fill="none" stroke="#f5c542" stroke-opacity="0.7" stroke-width="2" stroke-dasharray="5,4" stroke-linecap="round" />` : ""}
           <line id="chart-guide-line" x1="${last.x.toFixed(1)}" y1="8" x2="${last.x.toFixed(1)}" y2="${h - 4}" stroke="rgba(245,197,66,0.45)" stroke-width="1.2" stroke-dasharray="3,3" />
-          ${coords.map((c, i) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.5" fill="#f5c542" style="cursor:pointer;" onmouseenter="updateChartReadout(${i})" onclick="updateChartReadout(${i})" />`).join("")}
+          ${coords.map((c, i) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.5" fill="${c.est ? 'var(--bg)' : '#f5c542'}" stroke="#f5c542" stroke-width="${c.est ? 1.5 : 0}" style="cursor:pointer;" onmouseenter="updateChartReadout(${i})" onclick="updateChartReadout(${i})" />`).join("")}
           <circle id="chart-active-dot" cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="6" fill="#f5c542" stroke="#0b0f17" stroke-width="2" />
         </svg>
         <div class="flex-between xs muted" style="margin-top:4px;">
           <span>${pts[0].date}</span>
           <span>${pts[pts.length - 1].date}</span>
         </div>
+        ${hasEst ? `
+          <div class="flex-between xs muted" style="margin-top:4px; gap:8px;">
+            <span>- - - Tahmini (alış fiyatlarından, mevduat faizi hariç)</span>
+            ${savedEst ? `<button class="btn btn-secondary btn-sm" style="padding:2px 7px; font-size:10.5px;" onclick="clearEstimatedHistory()">Tahminleri kaldır</button>` : ""}
+          </div>` : ""}
       `;
     }
 
@@ -2537,6 +2619,17 @@
           <span>Ort. Maliyet: <strong class="num" style="color:var(--text);">₺${fmtNum(s.avgCost, 2)}</strong></span>
           <span>Güncel: <strong class="num" style="color:var(--text);">₺${fmtNum(asset.currentPrice, 2)}</strong></span>
         </div>
+        ${(asset.lots || []).some(l => l.type === "sell") ? `
+          <div class="flex-between small muted" style="margin-bottom:10px;">
+            <span>Satışlardan Gerçekleşen K/Z:</span>
+            <strong class="num ${s.realizedPnl >= 0 ? 'pos' : 'neg'}">${s.realizedPnl >= 0 ? '+' : ''}${fmtMoney(s.realizedPnl, true)}</strong>
+          </div>` : ""}
+        ${s.issues.length ? `
+          <div class="preview-box" style="border-color:var(--red); background:var(--red-soft); margin-bottom:10px;">
+            <div class="small" style="font-weight:800; color:var(--red); margin-bottom:4px;">⚠️ Hareketlerde tutarsızlık var (eski kayıtlardan)</div>
+            ${s.issues.map(i => `<div class="xs">• ${escapeHTML(i.msg)}</div>`).join("")}
+            <div class="xs muted" style="margin-top:4px;">İlgili hareketi düzenleyip tarihini, miktarını veya konumunu düzeltebilirsin.</div>
+          </div>` : ""}
 
         <div class="grid-2" style="margin-bottom:12px; gap:8px;">
           <button class="btn btn-green btn-sm" onclick="openLotModal('${asset.id}', 'buy')">+ Alım Ekle</button>
@@ -2581,6 +2674,7 @@
                     : escapeHTML(l.location || "Belirtilmemiş")
                   }
                 </div>
+                ${l.type === "sell" && s.lotRealized[l.id] !== undefined ? `<div class="xs num ${s.lotRealized[l.id] >= 0 ? 'pos' : 'neg'}" style="font-weight:700;">K/Z: ${s.lotRealized[l.id] >= 0 ? '+' : ''}${fmtMoney(s.lotRealized[l.id], true)}${l.depositId ? ` • 🏦 ${escapeHTML((state.deposits.find(d => d.id === l.depositId) || {}).name || "mevduat")} hesabına eklendi` : ""}</div>` : ""}
                 ${l.note ? `<div class="xs muted">${escapeHTML(l.note)}</div>` : ""}
               </div>
               <div class="flex-gap" style="flex-shrink:0;">
@@ -2599,28 +2693,84 @@
       if (!asset) return;
       const existing = lotId ? asset.lots.find(l => l.id === lotId) : null;
       const t = existing ? existing.type : type;
+      const s = computeAssetStats(asset);
+      // Yeni satışta varsayılan konum: en çok miktarın olduğu yer
+      const defaultLoc = existing ? (existing.location || "") : (t === "sell" ? (s.locations[0]?.location || "") : "");
+      const dailyDeps = state.deposits.filter(d => d.type === "daily");
+      const linkedDepId = existing && existing.depositId ? existing.depositId : "";
 
       openModal(`${asset.symbol} — ${existing ? "Hareket Düzenle" : (t === "sell" ? "Kısmi Satış" : "Yeni Alım")}`, `
         <div class="field">
           <label>İşlem Türü</label>
-          <select id="lot-type">
+          <select id="lot-type" onchange="onLotFormChange('${asset.id}')">
             <option value="buy" ${t === "buy" ? "selected" : ""}>Alım</option>
             <option value="sell" ${t === "sell" ? "selected" : ""}>Satış</option>
           </select>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Miktar</label><input id="lot-qty" type="number" step="any" class="input" value="${existing ? existing.qty : ""}" placeholder="0" /></div>
-          <div class="field"><label>Birim Fiyat (₺)</label><input id="lot-price" type="number" step="any" class="input" value="${existing ? existing.price : asset.currentPrice}" /></div>
+          <div class="field"><label>Miktar</label><input id="lot-qty" type="number" step="any" min="0" class="input" value="${existing ? existing.qty : ""}" placeholder="0" oninput="onLotFormChange('${asset.id}')" /></div>
+          <div class="field"><label>Birim Fiyat (₺)</label><input id="lot-price" type="number" step="any" min="0" class="input" value="${existing ? existing.price : asset.currentPrice}" oninput="onLotFormChange('${asset.id}')" /></div>
         </div>
         <div class="field"><label>Tarih</label><input id="lot-date" type="date" class="input" value="${existing ? existing.date : todayISO()}" /></div>
         <div class="field">
           <label>Nerede? (Konum / Kurum)</label>
-          <input id="lot-loc" class="input" value="${existing ? escapeAttr(existing.location || "") : ""}" placeholder="Örn: Enpara, Halkbank, Ziraat Bankası, Ev" />
-          ${locationChipsHTML("lot-loc")}
+          <input id="lot-loc" class="input" value="${escapeAttr(defaultLoc)}" placeholder="Örn: Enpara, Halkbank, Ziraat Bankası, Ev" />
+          <div id="lot-held-chips" class="chips-scroll" style="margin-top:6px; ${t === "sell" ? "" : "display:none;"}">
+            ${s.locations.map(l => `<button type="button" class="chip" onclick="pickSellLocation('${asset.id}', '${escapeAttr(l.location)}', ${Number(l.qty)})">${escapeHTML(l.location)} (${fmtNum(l.qty, 4)})</button>`).join("") || `<span class="xs muted">Elde miktar yok.</span>`}
+          </div>
+          <div id="lot-all-chips" style="${t === "sell" ? "display:none;" : ""}">${locationChipsHTML("lot-loc")}</div>
+        </div>
+        <div id="lot-sell-extra" style="${t === "sell" ? "" : "display:none;"}">
+          <div id="lot-sell-preview" class="preview-box" style="margin-bottom:10px;"></div>
+          ${dailyDeps.length ? `
+            <label class="flex-gap small" style="margin-bottom:6px; cursor:pointer;">
+              <input type="checkbox" id="lot-dep-on" ${linkedDepId ? "checked" : ""} onchange="onLotFormChange('${asset.id}')" />
+              <span>Satış tutarını mevduat hesabına ekle</span>
+            </label>
+            <select id="lot-dep-id" style="margin-bottom:10px;">
+              ${dailyDeps.map(d => `<option value="${d.id}" ${d.id === linkedDepId ? "selected" : ""}>${escapeHTML(d.name)} — ${escapeHTML(d.bank || "")}</option>`).join("")}
+            </select>
+          ` : `<div class="xs muted" style="margin-bottom:10px;">Satış tutarını otomatik eklemek için önce bir günlük mevduat hesabı oluştur.</div>`}
         </div>
         <div class="field"><label>Not</label><input id="lot-note" class="input" value="${existing ? escapeAttr(existing.note || "") : ""}" placeholder="Opsiyonel not..." /></div>
         <button class="btn btn-primary btn-block" onclick="submitLot('${asset.id}', '${lotId || ""}')">Kaydet</button>
       `);
+      onLotFormChange(asset.id, lotId);
+    }
+
+    function pickSellLocation(assetId, loc, qty) {
+      const el = document.getElementById("lot-loc");
+      if (el) el.value = loc;
+      const q = document.getElementById("lot-qty");
+      if (q && !q.value && qty > 0) q.value = Number(qty.toFixed(6));
+      onLotFormChange(assetId);
+    }
+
+    // Satış/alım türüne göre alanları gösterir; satışta tutar ve tahmini K/Z önizlemesi
+    function onLotFormChange(assetId) {
+      const typeEl = document.getElementById("lot-type");
+      if (!typeEl) return;
+      const isSell = typeEl.value === "sell";
+      const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? "" : "none"; };
+      show("lot-sell-extra", isSell);
+      show("lot-held-chips", isSell);
+      show("lot-all-chips", !isSell);
+      const depSel = document.getElementById("lot-dep-id");
+      const depOn = document.getElementById("lot-dep-on");
+      if (depSel) depSel.style.display = depOn && depOn.checked ? "" : "none";
+      const box = document.getElementById("lot-sell-preview");
+      if (!box || !isSell) return;
+      const asset = state.assets.find(a => a.id === assetId);
+      const qty = parseFloat(document.getElementById("lot-qty").value) || 0;
+      const price = parseFloat(document.getElementById("lot-price").value) || 0;
+      const s = asset ? computeAssetStats(asset) : { avgCost: 0, qty: 0 };
+      const total = qty * price;
+      const estPnl = qty * (price - s.avgCost);
+      box.innerHTML = `
+        <div class="flex-between small"><span>Satış Tutarı:</span><strong class="num">₺${fmtNum(total, 2)}</strong></div>
+        <div class="flex-between small"><span>Tahmini Gerçekleşen K/Z:</span><strong class="num ${estPnl >= 0 ? 'pos' : 'neg'}">${estPnl >= 0 ? '+' : ''}₺${fmtNum(estPnl, 2)}</strong></div>
+        <div class="xs muted">Ort. maliyet ₺${fmtNum(s.avgCost, 2)} üzerinden • Elde: ${fmtNum(s.qty, 4)}</div>
+      `;
     }
 
     function submitLot(assetId, lotId) {
@@ -2638,18 +2788,41 @@
         return;
       }
 
-      if (lotId) {
-        const idx = asset.lots.findIndex(l => l.id === lotId);
-        if (idx >= 0) {
-          const prevCreated = asset.lots[idx].createdAt;
-          asset.lots[idx] = { id: lotId, type, qty, price, date, location, note, ...(prevCreated ? { createdAt: prevCreated } : {}) };
-        }
-      } else {
-        asset.lots.push({ id: uid(), type, qty, price, date, location, note, createdAt: Date.now() });
+      // Satış tutarı mevduata eklenecek mi?
+      const depOnEl = document.getElementById("lot-dep-on");
+      const linkDepId = (type === "sell" && depOnEl && depOnEl.checked) ? document.getElementById("lot-dep-id").value : "";
+      const linkDep = linkDepId ? state.deposits.find(d => d.id === linkDepId) : null;
+      if (linkDep && linkDep.startDate && date < linkDep.startDate) {
+        showToast(`Satış tarihi, "${linkDep.name}" hesabının başlangıcından (${linkDep.startDate}) önce olamaz.`);
+        return;
       }
+
+      const id = lotId || uid();
+      const prev = lotId ? asset.lots.find(l => l.id === lotId) : null;
+      const rec = { id, type, qty, price, date, location, note, createdAt: (prev && prev.createdAt) || Date.now() };
+      const moveId = linkDep ? ((prev && prev.depositId === linkDep.id && prev.depositMoveId) || uid()) : null;
+      if (linkDep) { rec.depositId = linkDep.id; rec.depositMoveId = moveId; }
+
+      const ok = applyLotChangeSafely(asset, () => {
+        if (prev) {
+          const idx = asset.lots.findIndex(l => l.id === lotId);
+          asset.lots[idx] = rec;
+        } else {
+          asset.lots.push(rec);
+        }
+      });
+      if (!ok) return;
+
+      // Bağlı mevduat hareketini güncelle: önce eskisini kaldır, gerekirse yenisini ekle
+      if (prev) removeLinkedDepositMove(prev);
+      if (linkDep) {
+        linkDep.movements = linkDep.movements || [];
+        linkDep.movements.push({ id: moveId, type: "deposit", amount: Number((qty * price).toFixed(2)), date, note: `${asset.symbol} satışı`, fromLotId: id });
+      }
+
       saveState();
       openAssetDetailModal(assetId);
-      showToast("Hareket kaydedildi.");
+      showToast(linkDep ? `Satış kaydedildi, ₺${fmtNum(qty * price, 2)} "${linkDep.name}" hesabına eklendi.` : "Hareket kaydedildi.");
     }
 
     function deleteLot(assetId, lotId) {
@@ -2659,8 +2832,14 @@
       const desc = lot
         ? `${lot.date || ""} • ${fmtNum(lot.qty, 4)} adet (${lot.type === "transfer" ? "Transfer" : (lot.type === "sell" ? "Satış" : "Alım")})`
         : "Bu hareket";
+      const linkedDep = lot && lot.depositId ? state.deposits.find(d => d.id === lot.depositId) : null;
       const cb = () => {
-        asset.lots = asset.lots.filter(l => l.id !== lotId);
+        // Bir alımı silmek sonraki bir satışı "elde olmayanı satma" durumuna düşürebilir: engelle
+        const ok = applyLotChangeSafely(asset, () => {
+          asset.lots = asset.lots.filter(l => l.id !== lotId);
+        });
+        if (!ok) { openAssetDetailModal(assetId); return; }
+        removeLinkedDepositMove(lot);
         saveState();
         openAssetDetailModal(assetId);
         showToast("Hareket silindi.");
@@ -2668,7 +2847,8 @@
       cb._onCancel = () => openAssetDetailModal(assetId);
       askDeleteConfirm(
         `${asset.symbol} hareketi silinsin mi?`,
-        `${desc} kalıcı olarak silinecek ve ortalama maliyet/miktar yeniden hesaplanacak.`,
+        `${desc} kalıcı olarak silinecek ve ortalama maliyet/miktar yeniden hesaplanacak.`
+          + (linkedDep ? ` Bu satıştan "${linkedDep.name}" hesabına eklenen tutar da geri alınacak.` : ""),
         cb
       );
     }
@@ -2768,15 +2948,18 @@
         note
       };
 
-      if (lotId) {
-        const idx = asset.lots.findIndex(l => l.id === lotId);
-        if (idx >= 0) {
-          const prevCreated = asset.lots[idx].createdAt;
-          asset.lots[idx] = { ...rec, ...(prevCreated ? { createdAt: prevCreated } : {}) };
+      const ok = applyLotChangeSafely(asset, () => {
+        if (lotId) {
+          const idx = asset.lots.findIndex(l => l.id === lotId);
+          if (idx >= 0) {
+            const prevCreated = asset.lots[idx].createdAt;
+            asset.lots[idx] = { ...rec, ...(prevCreated ? { createdAt: prevCreated } : {}) };
+          }
+        } else {
+          asset.lots.push({ ...rec, createdAt: Date.now() });
         }
-      } else {
-        asset.lots.push({ ...rec, createdAt: Date.now() });
-      }
+      });
+      if (!ok) return;
       saveState();
       openAssetDetailModal(assetId);
       showToast(`${fmtNum(qty, 4)} ${asset.symbol} → ${toLocation} aktarıldı.`);
@@ -2864,7 +3047,7 @@
       const s = computePortfolioSummary();
       const t = todayISO();
       const idx = state.history.findIndex(h => h.date === t);
-      if (idx >= 0) state.history[idx].totalTRY = s.totalValue;
+      if (idx >= 0) state.history[idx] = { date: t, totalTRY: s.totalValue };
       else state.history.push({ date: t, totalTRY: s.totalValue });
       saveState();
       showToast("Bugünkü portföy değeri grafiğe kaydedildi.");
@@ -3485,6 +3668,27 @@ function doPost(e) {
       );
     }
 
+    // Anahtar sırası farkını yok sayan kararlı JSON
+    function stableStringify(v) {
+      if (Array.isArray(v)) return "[" + v.map(stableStringify).join(",") + "]";
+      if (v && typeof v === "object") {
+        return "{" + Object.keys(v).sort().filter(k => v[k] !== undefined)
+          .map(k => JSON.stringify(k) + ":" + stableStringify(v[k])).join(",") + "}";
+      }
+      return JSON.stringify(v);
+    }
+
+    // Senkron açısından iki veri aynı mı? Görünüm tercihleri ve zaman damgası sayılmaz.
+    const SYNC_IGNORED_KEYS = ["updatedAt", "theme", "privacy", "baseCurrency"];
+    function sameSyncContent(a, b) {
+      const strip = obj => {
+        const o = Object.assign(getDefaultState(), JSON.parse(JSON.stringify(obj || {})));
+        SYNC_IGNORED_KEYS.forEach(k => delete o[k]);
+        return stableStringify(o);
+      };
+      return strip(a) === strip(b);
+    }
+
     function applyRemoteState(data, rev) {
       saveSyncBackup("cihaz", JSON.parse(JSON.stringify(state)));
       state = Object.assign(getDefaultState(), data);
@@ -3607,8 +3811,18 @@ function doPost(e) {
           if (localChanged) pushAfter = true;
           else if (notify) showToast("Veriler zaten güncel.");
           updateSyncBadge("ok");
+        } else if (localChanged && sameSyncContent(state, json.data)) {
+          // Sürüm bilgisi farklı ama içerik aynı: çakışma yok, sadece eşitlendi olarak işaretle
+          driveCfg.remoteRev = json.rev;
+          driveCfg.dirty = _editSeq !== seqAtStart;
+          driveCfg.lastSync = Date.now();
+          saveDriveCfg();
+          renderSettingsUI();
+          updateSyncBadge("ok");
+          if (notify) showToast("Veriler zaten güncel.");
+          if (driveCfg.dirty) pushAfter = true;
         } else if (localChanged) {
-          // İki taraf da değişmiş: asla sessizce ezme, kullanıcıya sor
+          // İki taraf da gerçekten farklı: asla sessizce ezme, kullanıcıya sor
           openConflictModal(json.data, json.rev);
         } else {
           applyRemoteState(json.data, json.rev);
