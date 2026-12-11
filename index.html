@@ -11,6 +11,7 @@
   <link id="pwa-manifest" rel="manifest" href="" />
   <style>
     :root {
+      color-scheme: dark;
       --bg: #0b0f17;
       --bg-elev: #121826;
       --card: #161e2e;
@@ -35,6 +36,7 @@
     }
 
     [data-theme="light"] {
+      color-scheme: light;
       --bg: #f4f6fb;
       --bg-elev: #ffffff;
       --card: #ffffff;
@@ -335,6 +337,18 @@
       outline: none;
     }
     .input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    .input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.72; }
+    select option { background: var(--bg-elev); color: var(--text); }
+    [data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(1) brightness(1.15);
+      opacity: 0.85;
+      cursor: pointer;
+    }
+    [data-theme="light"] input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: none;
+      opacity: 0.75;
+      cursor: pointer;
+    }
 
     /* Bottom Navigation */
     .bottom-nav {
@@ -390,7 +404,7 @@
     @keyframes slideUp { from { transform: translateY(32px); opacity: 0.5; } to { transform: none; opacity: 1; } }
     .sheet-handle {
       width: 40px; height: 4px; border-radius: 99px;
-      background: var(--border); margin: 0 auto 12px;
+      background: rgba(148, 163, 184, 0.35); margin: 0 auto 12px;
     }
     .sheet-head {
       display: flex; align-items: center; justify-content: space-between;
@@ -1323,6 +1337,8 @@
     // =========================================================================
     function renderAll() {
       document.documentElement.setAttribute("data-theme", state.theme || "dark");
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) metaTheme.setAttribute("content", state.theme === "light" ? "#f4f6fb" : "#0b0f17");
       document.getElementById("btn-theme").textContent = state.theme === "dark" ? "☀️" : "🌙";
       document.getElementById("btn-privacy").textContent = state.privacy ? "🙈" : "👁️";
       const tglTheme = document.getElementById("settings-theme-toggle");
