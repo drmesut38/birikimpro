@@ -1150,10 +1150,19 @@
     }
 
     function removeCustomLocation(idx) {
-      state.locations = getLocations().slice();
-      const removed = state.locations.splice(idx, 1)[0];
-      saveState();
-      showToast(`"${removed}" listeden çıkarıldı.`);
+      const locs = getLocations();
+      const target = locs[idx];
+      if (!target) return;
+      askDeleteConfirm(
+        `"${target}" konumu listeden çıkarılsın mı?`,
+        "Bu konum hızlı seçim listesinden kaldırılacak.",
+        () => {
+          state.locations = getLocations().slice();
+          const removed = state.locations.splice(idx, 1)[0];
+          saveState();
+          showToast(`"${removed}" listeden çıkarıldı.`);
+        }
+      );
     }
 
     // =========================================================================
@@ -2018,13 +2027,49 @@
     function setLocationFilter(loc) { activeLocationFilter = loc; renderAssets(); }
     function toggleGroup(catKey) { collapsedGroups[catKey] = !collapsedGroups[catKey]; renderAssets(); }
 
+    let _confirmCallback = null;
+
     function openModal(title, html) {
       document.getElementById("modal-title").textContent = title;
       document.getElementById("modal-body").innerHTML = html;
       document.getElementById("modal-backdrop").classList.add("open");
     }
-    function closeModal() { document.getElementById("modal-backdrop").classList.remove("open"); }
+    function closeModal() {
+      _confirmCallback = null;
+      document.getElementById("modal-backdrop").classList.remove("open");
+    }
     function closeModalOnBackdrop(e) { if (e.target.id === "modal-backdrop") closeModal(); }
+
+    function askDeleteConfirm(warningText, detailText, onConfirm, cancelHtml = "") {
+      _confirmCallback = onConfirm;
+      openModal("⚠️ Silme Onayı", `
+        <div class="preview-box" style="border-color:var(--red); background:var(--red-soft);">
+          <div style="font-weight:800; font-size:14px; color:var(--red); margin-bottom:4px;">${escapeHTML(warningText)}</div>
+          <div class="small" style="color:var(--text);">${escapeHTML(detailText)}</div>
+        </div>
+        <div class="grid-2" style="margin-top:14px;">
+          <button type="button" class="btn btn-secondary" onclick="runConfirmCancel()">Vazgeç</button>
+          <button type="button" class="btn btn-red" onclick="runConfirmAction()">🗑️ Evet, Sil</button>
+        </div>
+        ${cancelHtml ? `<div style="margin-top:8px;">${cancelHtml}</div>` : ""}
+      `);
+    }
+
+    function runConfirmCancel() {
+      const cb = _confirmCallback;
+      _confirmCallback = null;
+      if (cb && cb._onCancel) {
+        cb._onCancel();
+      } else {
+        closeModal();
+      }
+    }
+
+    function runConfirmAction() {
+      const cb = _confirmCallback;
+      _confirmCallback = null;
+      if (typeof cb === "function") cb();
+    }
 
     // =========================================================================
     // QUICK ADD & ASSET MODALS
@@ -2584,10 +2629,22 @@
     function deleteLot(assetId, lotId) {
       const asset = state.assets.find(a => a.id === assetId);
       if (!asset) return;
-      asset.lots = asset.lots.filter(l => l.id !== lotId);
-      saveState();
-      openAssetDetailModal(assetId);
-      showToast("Hareket silindi.");
+      const lot = (asset.lots || []).find(l => l.id === lotId);
+      const desc = lot
+        ? `${lot.date || ""} • ${fmtNum(lot.qty, 4)} adet (${lot.type === "transfer" ? "Transfer" : (lot.type === "sell" ? "Satış" : "Alım")})`
+        : "Bu hareket";
+      const cb = () => {
+        asset.lots = asset.lots.filter(l => l.id !== lotId);
+        saveState();
+        openAssetDetailModal(assetId);
+        showToast("Hareket silindi.");
+      };
+      cb._onCancel = () => openAssetDetailModal(assetId);
+      askDeleteConfirm(
+        `${asset.symbol} hareketi silinsin mi?`,
+        `${desc} kalıcı olarak silinecek ve ortalama maliyet/miktar yeniden hesaplanacak.`,
+        cb
+      );
     }
 
     function openTransferModal(assetId, lotId = null) {
@@ -2722,11 +2779,20 @@
     }
 
     function deleteAsset(assetId) {
-      if (!confirm("Bu varlığı ve tüm hareket geçmişini silmek istediğine emin misin?")) return;
-      state.assets = state.assets.filter(a => a.id !== assetId);
-      saveState();
-      closeModal();
-      showToast("Varlık silindi.");
+      const asset = state.assets.find(a => a.id === assetId);
+      if (!asset) return;
+      const cb = () => {
+        state.assets = state.assets.filter(a => a.id !== assetId);
+        saveState();
+        closeModal();
+        showToast("Varlık silindi.");
+      };
+      cb._onCancel = () => openAssetDetailModal(assetId);
+      askDeleteConfirm(
+        `${asset.symbol} varlığı silinsin mi?`,
+        "Bu varlık ve tüm alım/satış/transfer hareket geçmişi kalıcı olarak silinecek.",
+        cb
+      );
     }
 
     // =========================================================================
@@ -2985,10 +3051,17 @@
     }
 
     function deleteDeposit(depId) {
-      if (!confirm("Bu mevduat hesabını silmek istiyor musun?")) return;
-      state.deposits = state.deposits.filter(d => d.id !== depId);
-      saveState();
-      showToast("Mevduat silindi.");
+      const dep = state.deposits.find(d => d.id === depId);
+      if (!dep) return;
+      askDeleteConfirm(
+        `"${dep.name}" mevduat hesabı silinsin mi?`,
+        "Bu mevduat hesabına ait bakiye, faiz ve hareket kayıtları kalıcı olarak silinecek.",
+        () => {
+          state.deposits = state.deposits.filter(d => d.id !== depId);
+          saveState();
+          showToast("Mevduat silindi.");
+        }
+      );
     }
 
     // =========================================================================
@@ -3027,8 +3100,17 @@
     }
 
     function deleteBudgetTx(id) {
-      state.budget = state.budget.filter(b => b.id !== id);
-      saveState();
+      const tx = state.budget.find(b => b.id === id);
+      const label = tx ? `${tx.category} (${fmtMoney(tx.amount, true)})` : "Bu bütçe hareketi";
+      askDeleteConfirm(
+        `${label} silinsin mi?`,
+        "Bu gelir/gider kaydı aylık bütçe ve tasarruf özetinden kaldırılacak.",
+        () => {
+          state.budget = state.budget.filter(b => b.id !== id);
+          saveState();
+          showToast("Hareket silindi.");
+        }
+      );
     }
 
     function openGoalModal() {
@@ -3057,8 +3139,17 @@
     }
 
     function deleteGoal(id) {
-      state.goals = state.goals.filter(g => g.id !== id);
-      saveState();
+      const g = state.goals.find(x => x.id === id);
+      const title = g ? `"${g.title}" hedefi` : "Bu hedef";
+      askDeleteConfirm(
+        `${title} silinsin mi?`,
+        "Bu birikim hedefi hedefler listesinden kalıcı olarak kaldırılacak.",
+        () => {
+          state.goals = state.goals.filter(x => x.id !== id);
+          saveState();
+          showToast("Hedef silindi.");
+        }
+      );
     }
 
     // =========================================================================
@@ -3349,21 +3440,33 @@ function doPost(e) {
     }
 
     function resetDemoData() {
-      if (!confirm("Mevcut verilerin üzerine örnek demo veriler yüklensin mi?")) return;
-      state = getDefaultState();
-      saveState();
-      showToast("Örnek veriler yüklendi.");
+      askDeleteConfirm(
+        "Mevcut verilerin üzerine örnek veriler yüklensin mi?",
+        "Şu anki varlık, mevduat, bütçe ve geçmiş kayıtların örnek verilerle değiştirilecek.",
+        () => {
+          state = getDefaultState();
+          saveState();
+          closeModal();
+          showToast("Örnek veriler yüklendi.");
+        }
+      );
     }
 
     function clearAllData() {
-      if (!confirm("Tüm varlık, mevduat ve bütçe kayıtların silinecek. Emin misin?")) return;
-      state = {
-        ...getDefaultState(),
-        locations: getLocations(),
-        assets: [], deposits: [], budget: [], goals: [], history: []
-      };
-      saveState();
-      showToast("Tüm veriler temizlendi.");
+      askDeleteConfirm(
+        "Tüm veriler sıfırlansın mı?",
+        "Tüm varlık, mevduat, bütçe, hedef ve portföy geçmişi kayıtların kalıcı olarak silinecek!",
+        () => {
+          state = {
+            ...getDefaultState(),
+            locations: getLocations(),
+            assets: [], deposits: [], budget: [], goals: [], history: []
+          };
+          saveState();
+          closeModal();
+          showToast("Tüm veriler temizlendi.");
+        }
+      );
     }
 
     function escapeHTML(str) {
