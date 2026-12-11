@@ -252,6 +252,17 @@
       white-space: nowrap;
     }
     .chip.active { background: var(--accent); color: #111; border-color: var(--accent); }
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip-del {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 10px; border-radius: 999px;
+      background: var(--bg); border: 1px solid var(--border);
+      font-size: 12px; font-weight: 600;
+    }
+    .chip-del button {
+      border: none; background: transparent; color: var(--red);
+      cursor: pointer; font-weight: 800; padding: 0 2px; font-size: 13px;
+    }
 
     /* Asset List & Accordion */
     .acc-group { margin-bottom: 10px; }
@@ -630,6 +641,21 @@
 
     <!-- PAGE: SETTINGS -->
     <main id="page-settings" class="page">
+      <!-- Locations / Banks Management Card -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">📍 Kurum / Konum Listem</div>
+        </div>
+        <p class="small muted" style="margin-top:0;">
+          Varlık ve mevduat eklerken tek dokunuşla seçebileceğin banka ve konumları buradan yönetebilirsin.
+        </p>
+        <div class="flex-gap" style="margin-bottom:10px;">
+          <input id="new-location-input" class="input" style="flex:1;" placeholder="Yeni banka veya konum adı..." onkeydown="if(event.key==='Enter') addCustomLocation()" />
+          <button class="btn btn-primary btn-sm" onclick="addCustomLocation()">+ Ekle</button>
+        </div>
+        <div class="chip-wrap" id="settings-locations-list"></div>
+      </section>
+
       <!-- Google Drive Sync Card -->
       <section class="card">
         <div class="card-header">
@@ -746,7 +772,7 @@
 
   <script>
     // =========================================================================
-    // PWA MANIFEST (Dynamic Data URI for single-file GitHub Pages deployment)
+    // PWA MANIFEST
     // =========================================================================
     (function setupManifest() {
       const iconSvg = encodeURIComponent(
@@ -782,9 +808,12 @@
       fon: { label: "Fon", icon: "📊", color: "#a855f7" }
     };
 
-    const PRESET_LOCATIONS = [
-      "Fiziki / Ev", "Banka Kasası", "Ziraat Bankası", "Garanti BBVA",
-      "İş Bankası", "Yapı Kredi", "Akbank", "Enpara", "Midas", "Binance"
+    const DEFAULT_LOCATIONS = [
+      "Enpara",
+      "Halkbank",
+      "Ziraat Bankası",
+      "Ev",
+      "Eşimin Enpara"
     ];
 
     const BUDGET_CATEGORIES = {
@@ -813,50 +842,51 @@
         theme: "dark",
         privacy: false,
         baseCurrency: "TRY",
+        locations: [...DEFAULT_LOCATIONS],
         rates: { gram: 6128.85, ons: 3722.64, usd: 51.10, eur: 55.40 },
         assets: [
           {
             id: "a_gram", category: "emtia", symbol: "GRAM ALTIN", name: "Gram Altın", currentPrice: 6128.85,
             lots: [
               { id: "l1", type: "buy", qty: 30, price: 5980.00, date: daysAgoISO(45), location: "Ziraat Bankası", note: "Banka altın hesabı" },
-              { id: "l2", type: "buy", qty: 29.09, price: 6090.00, date: daysAgoISO(22), location: "Fiziki / Ev", note: "Külçe / gram" },
-              { id: "l3", type: "buy", qty: 20, price: 6107.50, date: daysAgoISO(10), location: "Banka Kasası", note: "Kasa birikimi" }
+              { id: "l2", type: "buy", qty: 29.09, price: 6090.00, date: daysAgoISO(22), location: "Ev", note: "Fiziki altın" },
+              { id: "l3", type: "buy", qty: 20, price: 6107.50, date: daysAgoISO(10), location: "Halkbank", note: "Altın hesabı" }
             ]
           },
           {
             id: "a_usd", category: "doviz", symbol: "USD", name: "US Dollar", currentPrice: 51.10,
             lots: [
-              { id: "l4", type: "buy", qty: 15000, price: 51.15, date: daysAgoISO(35), location: "Garanti BBVA", note: "Döviz hesabı" },
-              { id: "l5", type: "buy", qty: 7877.57, price: 51.21, date: daysAgoISO(14), location: "Fiziki / Ev", note: "Nakit USD" }
+              { id: "l4", type: "buy", qty: 15000, price: 51.15, date: daysAgoISO(35), location: "Enpara", note: "Döviz hesabı" },
+              { id: "l5", type: "buy", qty: 7877.57, price: 51.21, date: daysAgoISO(14), location: "Ev", note: "Nakit USD" }
             ]
           },
           {
             id: "a_asels", category: "hisse", symbol: "ASELS", name: "Aselsan", currentPrice: 347.75,
-            lots: [{ id: "l6", type: "buy", qty: 23, price: 334.53, date: daysAgoISO(30), location: "Midas", note: "Uzun vade" }]
+            lots: [{ id: "l6", type: "buy", qty: 23, price: 334.53, date: daysAgoISO(30), location: "Ziraat Bankası", note: "Uzun vade" }]
           },
           {
             id: "a_thyao", category: "hisse", symbol: "THYAO", name: "Türk Hava Yolları", currentPrice: 331.00,
-            lots: [{ id: "l7", type: "buy", qty: 18, price: 279.83, date: daysAgoISO(40), location: "Midas", note: "" }]
+            lots: [{ id: "l7", type: "buy", qty: 18, price: 279.83, date: daysAgoISO(40), location: "Ziraat Bankası", note: "" }]
           },
           {
             id: "a_tuprs", category: "hisse", symbol: "TUPRS", name: "Tüpraş", currentPrice: 318.50,
-            lots: [{ id: "l8", type: "buy", qty: 19, price: 344.86, date: daysAgoISO(28), location: "Midas", note: "" }]
+            lots: [{ id: "l8", type: "buy", qty: 19, price: 344.86, date: daysAgoISO(28), location: "Halkbank", note: "" }]
           },
           {
             id: "a_bimas", category: "hisse", symbol: "BIMAS", name: "BİM Mağazalar", currentPrice: 373.50,
-            lots: [{ id: "l9", type: "buy", qty: 16, price: 365.44, date: daysAgoISO(25), location: "İş Bankası", note: "" }]
+            lots: [{ id: "l9", type: "buy", qty: 16, price: 365.44, date: daysAgoISO(25), location: "Ziraat Bankası", note: "" }]
           },
           {
             id: "a_isctr", category: "hisse", symbol: "ISCTR", name: "İş Bankası C", currentPrice: 11.17,
-            lots: [{ id: "l10", type: "buy", qty: 485, price: 11.78, date: daysAgoISO(20), location: "İş Bankası", note: "" }]
+            lots: [{ id: "l10", type: "buy", qty: 485, price: 11.78, date: daysAgoISO(20), location: "Ziraat Bankası", note: "" }]
           },
           {
             id: "a_kchol", category: "hisse", symbol: "KCHOL", name: "Koç Holding", currentPrice: 179.30,
-            lots: [{ id: "l11", type: "buy", qty: 26, price: 190.98, date: daysAgoISO(18), location: "Midas", note: "" }]
+            lots: [{ id: "l11", type: "buy", qty: 26, price: 190.98, date: daysAgoISO(18), location: "Halkbank", note: "" }]
           },
           {
             id: "a_tcell", category: "hisse", symbol: "TCELL", name: "Turkcell", currentPrice: 76.80,
-            lots: [{ id: "l12", type: "buy", qty: 52, price: 85.59, date: daysAgoISO(15), location: "Midas", note: "" }]
+            lots: [{ id: "l12", type: "buy", qty: 52, price: 85.59, date: daysAgoISO(15), location: "Ziraat Bankası", note: "" }]
           }
         ],
         deposits: [
@@ -867,6 +897,11 @@
           {
             id: "d2", type: "daily", name: "Günlük Kazandıran", bank: "Enpara",
             principal: 221460, rate: 43, taxRate: 15, minFreeLimit: 10000, startDate: daysAgoISO(18),
+            movements: []
+          },
+          {
+            id: "d3", type: "daily", name: "Birikim Hesabı", bank: "Eşimin Enpara",
+            principal: 100000, rate: 43, taxRate: 15, minFreeLimit: 0, startDate: daysAgoISO(10),
             movements: []
           }
         ],
@@ -900,7 +935,11 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return getDefaultState();
         const parsed = JSON.parse(raw);
-        return Object.assign(getDefaultState(), parsed);
+        const merged = Object.assign(getDefaultState(), parsed);
+        if (!Array.isArray(merged.locations) || !merged.locations.length) {
+          merged.locations = [...DEFAULT_LOCATIONS];
+        }
+        return merged;
       } catch (e) {
         return getDefaultState();
       }
@@ -937,6 +976,35 @@
     }
 
     // =========================================================================
+    // CUSTOM LOCATIONS MANAGEMENT
+    // =========================================================================
+    function getLocations() {
+      return (Array.isArray(state.locations) && state.locations.length) ? state.locations : DEFAULT_LOCATIONS;
+    }
+
+    function addCustomLocation() {
+      const inp = document.getElementById("new-location-input");
+      const val = (inp.value || "").trim();
+      if (!val) return;
+      state.locations = getLocations().slice();
+      if (state.locations.some(l => l.toLowerCase() === val.toLowerCase())) {
+        showToast("Bu kurum/konum zaten listede var.");
+        return;
+      }
+      state.locations.push(val);
+      inp.value = "";
+      saveState();
+      showToast(`"${val}" eklendi.`);
+    }
+
+    function removeCustomLocation(idx) {
+      state.locations = getLocations().slice();
+      const removed = state.locations.splice(idx, 1)[0];
+      saveState();
+      showToast(`"${removed}" listeden çıkarıldı.`);
+    }
+
+    // =========================================================================
     // FINANCIAL CALCULATIONS
     // =========================================================================
     function computeAssetStats(asset) {
@@ -970,7 +1038,6 @@
       const pnl = value - totalCost;
       const pnlPct = totalCost > 0 ? (pnl / totalCost) * 100 : 0;
 
-      // Clean positive location buckets
       const locations = Object.entries(locMap)
         .filter(([, q]) => q > 1e-6)
         .map(([location, q]) => ({ location, qty: q, value: q * curPrice }))
@@ -1000,7 +1067,6 @@
         let netPrincipal = principal;
         let totalNetInterest = 0;
 
-        // Build daily movement map
         const moveByDay = {};
         for (const m of moves) {
           const dKey = m.date || today;
@@ -1022,7 +1088,6 @@
           balance += netDay;
           totalNetInterest += netDay;
         }
-        // Apply today's movements
         if (moveByDay[today]) {
           balance = Math.max(0, balance + moveByDay[today]);
           netPrincipal = Math.max(0, netPrincipal + moveByDay[today]);
@@ -1040,7 +1105,6 @@
           progressPct: 100
         };
       } else {
-        // Term deposit
         const termDays = Math.max(1, Number(dep.termDays) || 32);
         const elapsed = Math.min(termDays, daysBetween(dep.startDate || today, today));
         const remaining = Math.max(0, termDays - elapsed);
@@ -1167,7 +1231,6 @@
       badge.className = "badge num " + (summary.totalPnl >= 0 ? "pos" : "neg");
       badge.textContent = `${summary.totalPnl >= 0 ? "+" : ""}${fmtMoney(summary.totalPnl)} (${fmtPct(summary.totalPnlPct)})`;
 
-      // Rates strip
       const r = state.rates;
       document.getElementById("rates-strip").innerHTML = `
         <div class="rate-box" onclick="openRatesModal()"><div class="rate-lbl">Gram</div><div class="rate-val num">₺${fmtNum(r.gram, 2)}</div></div>
@@ -1176,7 +1239,6 @@
         <div class="rate-box" onclick="openRatesModal()"><div class="rate-lbl">EUR</div><div class="rate-val num">₺${fmtNum(r.eur, 2)}</div></div>
       `;
 
-      // Category tiles
       document.getElementById("home-asset-count").textContent = `${state.assets.length} varlık`;
       document.getElementById("home-cat-strip").innerHTML = Object.entries(ASSET_CATEGORIES).map(([key, c]) => `
         <div class="cat-tile" onclick="switchTab('assets')">
@@ -1186,7 +1248,6 @@
         </div>
       `).join("");
 
-      // Responsive Deposit Summary
       document.getElementById("home-deposit-grid").innerHTML = `
         <div class="mini-stat">
           <div class="lbl">Toplam Mevduat (${state.deposits.length})</div>
@@ -1198,16 +1259,14 @@
         </div>
       `;
 
-      // Portfolio History SVG Chart
       renderHistoryChart(summary.totalValue);
 
-      // Location Summary
       const locs = Object.entries(summary.byLocation).sort((a, b) => b[1] - a[1]);
       const locEl = document.getElementById("home-location-list");
       if (!locs.length) {
         locEl.innerHTML = `<div class="small muted">Henüz konum kaydı yok.</div>`;
       } else {
-        locEl.innerHTML = locs.slice(0, 6).map(([loc, val]) => {
+        locEl.innerHTML = locs.slice(0, 8).map(([loc, val]) => {
           const pct = summary.totalValue > 0 ? (val / summary.totalValue) * 100 : 0;
           return `
             <div class="loc-row">
@@ -1226,7 +1285,6 @@
         }).join("");
       }
 
-      // Monthly Budget Summary
       const curMonth = todayISO().slice(0, 7);
       const mTx = state.budget.filter(b => (b.date || "").startsWith(curMonth));
       const inc = mTx.filter(b => b.type === "income").reduce((s, b) => s + Number(b.amount || 0), 0);
@@ -1293,13 +1351,12 @@
       const query = (document.getElementById("asset-search")?.value || "").toLowerCase().trim();
       const sortBy = document.getElementById("asset-sort")?.value || "value";
 
-      // Gather all locations for chips
-      const locSet = new Set();
+      const locSet = new Set(getLocations());
       state.assets.forEach(a => {
         computeAssetStats(a).locations.forEach(l => locSet.add(l.location));
       });
       const chipsEl = document.getElementById("location-filter-chips");
-      const allLocs = ["ALL", ...Array.from(locSet).sort()];
+      const allLocs = ["ALL", ...Array.from(locSet)];
       if (!allLocs.includes(activeLocationFilter)) activeLocationFilter = "ALL";
 
       chipsEl.innerHTML = allLocs.map(loc => `
@@ -1468,7 +1525,6 @@
         <div class="mini-stat"><div class="lbl">Net Tasarruf</div><div class="val num" style="font-size:13px; color:${net>=0?'var(--green)':'var(--red)'}">${fmtMoney(net, true)}</div></div>
       `;
 
-      // Expense categories
       const catTotals = {};
       mTx.filter(b => b.type === "expense").forEach(b => {
         catTotals[b.category] = (catTotals[b.category] || 0) + Number(b.amount || 0);
@@ -1487,7 +1543,6 @@
         `;
       }).join("") : `<div class="xs muted">Bu ay henüz gider kaydı yok.</div>`;
 
-      // Recent budget tx
       const sortedTx = state.budget.slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
       document.getElementById("budget-tx-list").innerHTML = sortedTx.length ? sortedTx.slice(0, 20).map(b => `
         <div class="tx-row">
@@ -1502,7 +1557,6 @@
         </div>
       `).join("") : `<div class="small muted">Henüz gelir veya gider hareketi eklenmedi.</div>`;
 
-      // Goals
       const goalsEl = document.getElementById("goals-list");
       goalsEl.innerHTML = state.goals.length ? state.goals.map(g => {
         const cur = g.linkedToPortfolio ? summary.totalValue : (Number(g.current) || 0);
@@ -1525,6 +1579,17 @@
     }
 
     function renderSettingsUI() {
+      const locsEl = document.getElementById("settings-locations-list");
+      if (locsEl) {
+        const locs = getLocations();
+        locsEl.innerHTML = locs.map((l, i) => `
+          <span class="chip-del">
+            <span>📍 ${escapeHTML(l)}</span>
+            <button title="Sil" onclick="removeCustomLocation(${i})">×</button>
+          </span>
+        `).join("");
+      }
+
       const urlInput = document.getElementById("drive-url-input");
       if (urlInput && urlInput.value !== (driveCfg.url || "")) urlInput.value = driveCfg.url || "";
       const autoToggle = document.getElementById("drive-auto-toggle");
@@ -1564,51 +1629,24 @@
       window.scrollTo({ top: 0, behavior: "instant" });
     }
 
-    function setBaseCurrency(base) {
-      state.baseCurrency = base;
-      saveState(true);
-    }
-
-    function toggleTheme() {
-      setTheme(state.theme === "dark" ? "light" : "dark");
-    }
-    function setTheme(theme) {
-      state.theme = theme;
-      saveState(true);
-    }
-
-    function togglePrivacy() {
-      setPrivacy(!state.privacy);
-    }
-    function setPrivacy(val) {
-      state.privacy = !!val;
-      saveState(true);
-    }
-
-    function setLocationFilter(loc) {
-      activeLocationFilter = loc;
-      renderAssets();
-    }
-
-    function toggleGroup(catKey) {
-      collapsedGroups[catKey] = !collapsedGroups[catKey];
-      renderAssets();
-    }
+    function setBaseCurrency(base) { state.baseCurrency = base; saveState(true); }
+    function toggleTheme() { setTheme(state.theme === "dark" ? "light" : "dark"); }
+    function setTheme(theme) { state.theme = theme; saveState(true); }
+    function togglePrivacy() { setPrivacy(!state.privacy); }
+    function setPrivacy(val) { state.privacy = !!val; saveState(true); }
+    function setLocationFilter(loc) { activeLocationFilter = loc; renderAssets(); }
+    function toggleGroup(catKey) { collapsedGroups[catKey] = !collapsedGroups[catKey]; renderAssets(); }
 
     function openModal(title, html) {
       document.getElementById("modal-title").textContent = title;
       document.getElementById("modal-body").innerHTML = html;
       document.getElementById("modal-backdrop").classList.add("open");
     }
-    function closeModal() {
-      document.getElementById("modal-backdrop").classList.remove("open");
-    }
-    function closeModalOnBackdrop(e) {
-      if (e.target.id === "modal-backdrop") closeModal();
-    }
+    function closeModal() { document.getElementById("modal-backdrop").classList.remove("open"); }
+    function closeModalOnBackdrop(e) { if (e.target.id === "modal-backdrop") closeModal(); }
 
     // =========================================================================
-    // QUICK ADD & ASSET MODALS (WITH LOT HISTORY & LOCATION)
+    // QUICK ADD & ASSET MODALS
     // =========================================================================
     function openQuickAddModal() {
       openModal("Hızlı Ekle", `
@@ -1624,7 +1662,7 @@
 
     function locationChipsHTML(inputId) {
       return `<div class="chips-scroll" style="margin-top:6px;">
-        ${PRESET_LOCATIONS.map(l => `<button type="button" class="chip" onclick="document.getElementById('${inputId}').value='${l}'">${l}</button>`).join("")}
+        ${getLocations().map(l => `<button type="button" class="chip" onclick="document.getElementById('${inputId}').value='${escapeAttr(l)}'">${escapeHTML(l)}</button>`).join("")}
       </div>`;
     }
 
@@ -1650,7 +1688,7 @@
         </div>
         <div class="field">
           <label>Nerede? (Konum / Kurum)</label>
-          <input id="na-loc" class="input" placeholder="Örn: Fiziki / Ev, Ziraat Bankası, Midas" />
+          <input id="na-loc" class="input" placeholder="Örn: Enpara, Halkbank, Ziraat Bankası, Ev" />
           ${locationChipsHTML("na-loc")}
         </div>
         <div class="field"><label>Not</label><input id="na-note" class="input" placeholder="Opsiyonel not..." /></div>
@@ -1674,7 +1712,6 @@
         return;
       }
 
-      // If same symbol & category exists, append lot
       let existing = state.assets.find(a => a.symbol.toUpperCase() === sym && a.category === cat);
       const lot = { id: uid(), type: "buy", qty, price, date, location: loc, note };
       if (existing) {
@@ -1694,7 +1731,6 @@
       if (!asset) return;
       const s = computeAssetStats(asset);
       const catInfo = ASSET_CATEGORIES[asset.category] || ASSET_CATEGORIES.hisse;
-
       const lotsSorted = (asset.lots || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
       openModal(`${catInfo.icon} ${asset.symbol} — Detay`, `
@@ -1777,7 +1813,7 @@
         <div class="field"><label>Tarih</label><input id="lot-date" type="date" class="input" value="${existing ? existing.date : todayISO()}" /></div>
         <div class="field">
           <label>Nerede? (Konum / Kurum)</label>
-          <input id="lot-loc" class="input" value="${existing ? escapeAttr(existing.location || "") : ""}" placeholder="Örn: Fiziki / Ev, Ziraat Bankası" />
+          <input id="lot-loc" class="input" value="${existing ? escapeAttr(existing.location || "") : ""}" placeholder="Örn: Enpara, Halkbank, Ziraat Bankası, Ev" />
           ${locationChipsHTML("lot-loc")}
         </div>
         <div class="field"><label>Not</label><input id="lot-note" class="input" value="${existing ? escapeAttr(existing.note || "") : ""}" placeholder="Opsiyonel not..." /></div>
@@ -1913,9 +1949,14 @@
             <option value="daily" ${type === "daily" ? "selected" : ""}>Günlük Yenilenen Mevduat (Bileşik)</option>
           </select>
         </div>
-        <div class="grid-2">
-          <div class="field"><label>Hesap Adı</label><input id="dep-name" class="input" value="${d ? escapeAttr(d.name) : ""}" placeholder="Örn: 32 Gün Vadeli" /></div>
-          <div class="field"><label>Banka / Kurum</label><input id="dep-bank" class="input" value="${d ? escapeAttr(d.bank || "") : ""}" placeholder="Örn: Ziraat" /></div>
+        <div class="field">
+          <label>Hesap Adı</label>
+          <input id="dep-name" class="input" value="${d ? escapeAttr(d.name) : ""}" placeholder="Örn: 32 Gün Vadeli, Birikim Hesabı" />
+        </div>
+        <div class="field">
+          <label>Banka / Kurum</label>
+          <input id="dep-bank" class="input" value="${d ? escapeAttr(d.bank || "") : ""}" placeholder="Örn: Enpara, Halkbank, Ziraat Bankası" />
+          ${locationChipsHTML("dep-bank")}
         </div>
         <div class="grid-2">
           <div class="field"><label>Anapara (₺)</label><input id="dep-principal" type="number" step="any" class="input" value="${d ? d.principal : ""}" oninput="updateDepositPreview()" /></div>
@@ -2266,6 +2307,7 @@ function doPost(e) {
         if (!json.ok) throw new Error(json.error || "Okuma başarısız");
         if (json.data && json.data.assets) {
           state = Object.assign(getDefaultState(), json.data);
+          if (!Array.isArray(state.locations) || !state.locations.length) state.locations = [...DEFAULT_LOCATIONS];
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
           driveCfg.lastSync = Date.now();
           saveDriveCfg();
@@ -2360,6 +2402,7 @@ function doPost(e) {
       if (!confirm("Tüm varlık, mevduat ve bütçe kayıtların silinecek. Emin misin?")) return;
       state = {
         ...getDefaultState(),
+        locations: getLocations(),
         assets: [], deposits: [], budget: [], goals: [], history: []
       };
       saveState();
