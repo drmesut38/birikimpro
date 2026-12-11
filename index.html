@@ -681,14 +681,27 @@
             <button class="btn btn-red btn-sm" onclick="openBudgetModal('expense')">+ Gider</button>
           </div>
         </div>
+        <div class="flex-between" style="margin-bottom:10px;">
+          <button class="btn btn-secondary btn-sm" onclick="shiftBudgetMonth(-1)">‹ Önceki</button>
+          <div style="text-align:center;">
+            <strong id="budget-month-label" style="font-size:14px;">—</strong>
+            <div><button id="budget-month-today" class="btn btn-secondary btn-sm" style="padding:2px 8px; font-size:10.5px; margin-top:3px; display:none;" onclick="setBudgetMonth(todayISO().slice(0, 7))">Bu aya dön</button></div>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="shiftBudgetMonth(1)">Sonraki ›</button>
+        </div>
         <div class="grid-3" id="budget-top-stats"></div>
-        <div id="budget-cat-bars" style="margin-top:12px;"></div>
+        <div class="flex-between" style="margin-top:12px; margin-bottom:6px;">
+          <span class="xs muted" style="font-weight:700;">GİDER KATEGORİLERİ</span>
+          <button class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:11px;" onclick="openBudgetCategoryModal()">🏷️ Kategoriler & Limitler</button>
+        </div>
+        <div id="budget-cat-bars"></div>
       </div>
 
       <div class="card">
         <div class="card-header">
-          <div class="card-title">🧾 Son Nakit Hareketleri</div>
+          <div class="card-title" id="budget-tx-title">🧾 Bu Ayın Hareketleri</div>
         </div>
+        <div class="xs muted" style="margin-bottom:6px;">Düzenlemek için harekete dokun.</div>
         <div id="budget-tx-list"></div>
       </div>
 
@@ -1067,6 +1080,11 @@
         goals: [
           { id: "g1", title: "3 Milyon ₺ Portföy", target: 3000000, current: 0, linkedToPortfolio: true }
         ],
+        budgetCategories: {
+          income: [...BUDGET_CATEGORIES.income],
+          expense: [...BUDGET_CATEGORIES.expense]
+        },
+        budgetLimits: {},
         history: [
           { date: daysAgoISO(30), totalTRY: 2120000 },
           { date: daysAgoISO(21), totalTRY: 2205000 },
@@ -1147,7 +1165,7 @@
       el.textContent = msg;
       el.classList.add("show");
       clearTimeout(el._t);
-      el._t = setTimeout(() => el.classList.remove("show"), 2600);
+      el._t = setTimeout(() => el.classList.remove("show"), Math.max(2600, String(msg).length * 55));
     }
 
     // =========================================================================
@@ -1413,7 +1431,7 @@
             id: a.id,
             icon: catInfo.icon,
             title: a.symbol,
-            subtitle: `${fmtNum(found.qty, 4)} adet × ₺${fmtNum(a.currentPrice, 2)}`,
+            subtitle: `${fmtNum(found.qty, 4)} adet × ₺${fmtPrice(a.currentPrice)}`,
             value: found.value
           });
           totalValue += found.value;
@@ -1491,6 +1509,12 @@
       return "₺" + v.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
+    // İşaret başta: +₺1.000,00 / −₺290,68
+    function fmtSigned(v, forceTRY = false) {
+      const n = Number(v) || 0;
+      return (n >= 0 ? "+" : "−") + fmtMoney(Math.abs(n), forceTRY);
+    }
+
     function fmtCompact(valTRY) {
       if (state.privacy) return "••••";
       const v = Number(valTRY) || 0;
@@ -1544,7 +1568,7 @@
       document.getElementById("hero-realized-row").style.display = hasSells ? "block" : "none";
       const realEl = document.getElementById("hero-realized");
       realEl.className = "num " + (summary.realizedPnl >= 0 ? "pos" : "neg");
-      realEl.textContent = `${summary.realizedPnl >= 0 ? "+" : ""}${fmtMoney(summary.realizedPnl)}`;
+      realEl.textContent = `${fmtSigned(summary.realizedPnl)}`;
 
       const r = state.rates;
       document.getElementById("rates-strip").innerHTML = `
@@ -1922,8 +1946,8 @@
                       </div>
                     </div>
                     <div class="asset-meta">
-                      <span>Ort. Alış: <strong class="num" style="color:var(--text);">₺${fmtNum(stats.avgCost, 2)}</strong></span>
-                      <span>Güncel: <strong class="num" style="color:var(--text);">₺${fmtNum(asset.currentPrice, 2)}</strong></span>
+                      <span>Ort. Alış: <strong class="num" style="color:var(--text);">₺${fmtPrice(stats.avgCost)}</strong></span>
+                      <span>Güncel: <strong class="num" style="color:var(--text);">₺${fmtPrice(asset.currentPrice)}</strong></span>
                       <span class="badge accent num">%${share.toFixed(1)}</span>
                     </div>
                   </div>
@@ -2003,51 +2027,103 @@
       }).join("");
     }
 
+    // ---- Bütçe yardımcıları ----
+    let budgetMonth = todayISO().slice(0, 7);
+    const TR_MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+
+    function monthLabel(ym) {
+      const [y, m] = ym.split("-").map(Number);
+      return `${TR_MONTHS[m - 1]} ${y}`;
+    }
+
+    function shiftMonth(ym, delta) {
+      const [y, m] = ym.split("-").map(Number);
+      const d = new Date(y, m - 1 + delta, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    }
+
+    function setBudgetMonth(ym) { budgetMonth = ym; renderBudget(); }
+    function shiftBudgetMonth(delta) { setBudgetMonth(shiftMonth(budgetMonth, delta)); }
+
+    function getBudgetCats(type) {
+      const list = state.budgetCategories && Array.isArray(state.budgetCategories[type]) ? state.budgetCategories[type] : null;
+      return list && list.length ? list : BUDGET_CATEGORIES[type];
+    }
+
+    function getBudgetLimit(cat) {
+      const v = Number((state.budgetLimits || {})[cat]);
+      return v > 0 ? v : 0;
+    }
+
+    function monthExpenseByCategory(ym, cat) {
+      return state.budget
+        .filter(b => b.type === "expense" && b.category === cat && (b.date || "").startsWith(ym))
+        .reduce((s, b) => s + Number(b.amount || 0), 0);
+    }
+
     function renderBudget(summary) {
       summary = summary || computePortfolioSummary();
-      const curMonth = todayISO().slice(0, 7);
+      const curMonth = budgetMonth;
+      const isThisMonth = curMonth === todayISO().slice(0, 7);
+      document.getElementById("budget-month-label").textContent = monthLabel(curMonth);
+      document.getElementById("budget-month-today").style.display = isThisMonth ? "none" : "inline-flex";
+
       const mTx = state.budget.filter(b => (b.date || "").startsWith(curMonth));
       const inc = mTx.filter(b => b.type === "income").reduce((s, b) => s + Number(b.amount || 0), 0);
       const exp = mTx.filter(b => b.type === "expense").reduce((s, b) => s + Number(b.amount || 0), 0);
       const net = inc - exp;
 
       document.getElementById("budget-top-stats").innerHTML = `
-        <div class="mini-stat"><div class="lbl">Bu Ay Gelir</div><div class="val num pos" style="font-size:13px;">${fmtMoney(inc, true)}</div></div>
-        <div class="mini-stat"><div class="lbl">Bu Ay Gider</div><div class="val num neg" style="font-size:13px;">${fmtMoney(exp, true)}</div></div>
+        <div class="mini-stat"><div class="lbl">Gelir</div><div class="val num pos" style="font-size:13px;">${fmtMoney(inc, true)}</div></div>
+        <div class="mini-stat"><div class="lbl">Gider</div><div class="val num neg" style="font-size:13px;">${fmtMoney(exp, true)}</div></div>
         <div class="mini-stat"><div class="lbl">Net Tasarruf</div><div class="val num" style="font-size:13px; color:${net>=0?'var(--green)':'var(--red)'}">${fmtMoney(net, true)}</div></div>
       `;
 
+      // Harcaması olan + limiti olan kategoriler
       const catTotals = {};
       mTx.filter(b => b.type === "expense").forEach(b => {
         catTotals[b.category] = (catTotals[b.category] || 0) + Number(b.amount || 0);
       });
+      Object.keys(state.budgetLimits || {}).forEach(c => { if (getBudgetLimit(c) > 0 && !(c in catTotals)) catTotals[c] = 0; });
       const catEntries = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
       document.getElementById("budget-cat-bars").innerHTML = catEntries.length ? catEntries.map(([c, v]) => {
-        const pct = exp > 0 ? (v / exp) * 100 : 0;
+        const limit = getBudgetLimit(c);
+        let pct, color, right;
+        if (limit > 0) {
+          pct = (v / limit) * 100;
+          color = pct > 100 ? "var(--red)" : (pct >= 80 ? "var(--accent)" : "var(--green)");
+          right = `${fmtMoney(v, true)} / ${fmtMoney(limit, true)} <strong style="color:${color};">(%${pct.toFixed(0)})</strong>`;
+        } else {
+          pct = exp > 0 ? (v / exp) * 100 : 0;
+          color = "var(--red)";
+          right = `${fmtMoney(v, true)} (%${pct.toFixed(0)})`;
+        }
         return `
           <div style="margin-bottom:8px;">
             <div class="flex-between xs" style="margin-bottom:3px;">
-              <span>${escapeHTML(c)}</span>
-              <span class="num">${fmtMoney(v, true)} (%${pct.toFixed(0)})</span>
+              <span>${escapeHTML(c)}${limit > 0 && pct > 100 ? " ⚠️ limit aşıldı" : ""}</span>
+              <span class="num">${right}</span>
             </div>
-            <div class="bar-track" style="height:6px;"><div class="bar-fill" style="width:${pct.toFixed(1)}%; background:var(--red);"></div></div>
+            <div class="bar-track" style="height:6px;"><div class="bar-fill" style="width:${Math.min(100, pct).toFixed(1)}%; background:${color};"></div></div>
           </div>
         `;
-      }).join("") : `<div class="xs muted">Bu ay henüz gider kaydı yok.</div>`;
+      }).join("") : `<div class="xs muted">Bu ay gider kaydı yok.</div>`;
 
-      const sortedTx = state.budget.slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-      document.getElementById("budget-tx-list").innerHTML = sortedTx.length ? sortedTx.slice(0, 20).map(b => `
-        <div class="tx-row">
-          <div>
+      // Seçili ayın TÜM hareketleri, en yeni üstte
+      const sortedTx = mTx.slice().sort((a, b) => (b.date || "").localeCompare(a.date || "") || ((b.createdAt || 0) - (a.createdAt || 0)));
+      document.getElementById("budget-tx-title").textContent = `🧾 ${monthLabel(curMonth)} Hareketleri (${sortedTx.length})`;
+      document.getElementById("budget-tx-list").innerHTML = sortedTx.length ? sortedTx.map(b => `
+        <div class="tx-row" style="cursor:pointer;" onclick="openBudgetModal('${b.type}', '${b.id}')">
+          <div style="min-width:0;">
             <div style="font-weight:700; font-size:13px;">${escapeHTML(b.category)}</div>
             <div class="xs muted">${b.date} ${b.note ? "• " + escapeHTML(b.note) : ""}</div>
           </div>
-          <div class="flex-gap">
+          <div class="flex-gap" style="flex-shrink:0;">
             <strong class="num ${b.type === 'income' ? 'pos' : 'neg'}">${b.type === 'income' ? '+' : '-'}${fmtMoney(b.amount, true)}</strong>
-            <button class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="deleteBudgetTx('${b.id}')">✕</button>
+            <button class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="event.stopPropagation(); deleteBudgetTx('${b.id}')">✕</button>
           </div>
         </div>
-      `).join("") : `<div class="small muted">Henüz gelir veya gider hareketi eklenmedi.</div>`;
+      `).join("") : `<div class="small muted">${monthLabel(curMonth)} için gelir veya gider hareketi yok.</div>`;
 
       const goalsEl = document.getElementById("goals-list");
       goalsEl.innerHTML = state.goals.length ? state.goals.map(g => {
@@ -2417,6 +2493,24 @@
 
       if (!sym) { showToast("Önce bir sembol yaz (Örn: ASELS)."); return; }
 
+      // Önce yeni kaynaklar (emtia/döviz: Kapalıçarşı, fon: TEFAS); gelmezse aşağıdaki eski yönteme düşer
+      if (cat === "emtia" || cat === "doviz" || cat === "fon") {
+        const qbtn = document.getElementById("btn-verify-sym");
+        qbtn.disabled = true; qbtn.textContent = "⏳...";
+        let quick = null;
+        try { quick = await quickLivePrice(cat, sym); } catch (e) {}
+        qbtn.disabled = false; qbtn.textContent = "🔍 Doğrula & Çek";
+        if (quick) {
+          curEl.value = roundPrice(quick.price);
+          if (!priceEl.value) priceEl.value = roundPrice(quick.price);
+          if (nameEl && !nameEl.value.trim()) nameEl.value = (cat === "emtia" && EMTIA_PRESETS[sym]?.name) || sym;
+          statusEl.className = "xs pos";
+          statusEl.textContent = `✅ ${sym} — ${quick.label}: ₺${fmtPrice(quick.price)}`;
+          showToast(`${sym} canlı fiyatı çekildi!`);
+          return;
+        }
+      }
+
       // Emtia (Gram Altın, 22 Ayar, Çeyrek vb.) — varsa canlı Ons+USD çekip hesapla, yoksa mevcut kurdan hesapla
       const emtiaLocal = (cat === "emtia") ? getEmtiaPriceFromGram(sym, state.rates.gram) : 0;
       if (cat === "emtia" && (emtiaLocal > 0 || EMTIA_PRESETS[sym])) {
@@ -2494,71 +2588,205 @@
       }
     }
 
-    async function refreshAllLivePrices() {
-      const btn = document.getElementById("btn-live-refresh");
-      if (!driveCfg.url) {
-        showToast("Canlı fiyat çekmek için Ayarlar'dan Google Apps Script linkini bağla.");
-        switchTab("settings");
-        return;
+    // =========================================================================
+    // CANLI FİYAT KAYNAKLARI
+    // 1) finans.truncgil.com — Kapalıçarşı altın (gram/22 ayar/çeyrek/yarım/tam/ata) + döviz
+    // 2) api.fintables.com   — TEFAS fon fiyatları
+    // 3) Apps Script (eski yöntem) — hisse, kripto ve yukarıdakilerden gelmeyen her şey
+    // Sadece sembol/fon kodu gönderilir; portföy verisi hiçbir yere gitmez.
+    // =========================================================================
+    const TRUNCGIL_URL = "https://finans.truncgil.com/today.json";
+
+    function parseTrNumber(s) {
+      if (typeof s === "number") return s;
+      const t = String(s || "").replace(/[^0-9,.\-]/g, "").replace(/\./g, "").replace(",", ".");
+      const n = parseFloat(t);
+      return n > 0 ? n : 0;
+    }
+
+    // Fon fiyatları küçük olabilir (0,732339): 6 hane koru
+    function roundPrice(p) {
+      return Number(p) < 100 ? Number(Number(p).toFixed(6)) : Number(Number(p).toFixed(2));
+    }
+
+    function fmtPrice(p) {
+      const n = Number(p) || 0;
+      return fmtNum(n, n < 10 ? 6 : 2);
+    }
+
+    function emtiaTruncgilKey(sym) {
+      const s = normTR(sym).toUpperCase();
+      if (s.includes("22 AYAR") || s === "22A" || s.includes("BILEZIK")) return "22-ayar-bilezik";
+      if (s.includes("18 AYAR")) return "18-ayar-altin";
+      if (s.includes("14 AYAR")) return "14-ayar-altin";
+      if (s.includes("CEYREK")) return "ceyrek-altin";
+      if (s.includes("YARIM")) return "yarim-altin";
+      if (s.includes("CUMHUR")) return "cumhuriyet-altini";
+      if (s.includes("ATA")) return "ata-altin";
+      if (s.includes("TAM")) return "tam-altin";
+      if (s.includes("HAS ALTIN")) return "gram-has-altin";
+      if (s.includes("GUMUS")) return "gumus";
+      if (s.includes("GRAM") || s === "GA") return "gram-altin";
+      return null;
+    }
+
+    async function fetchTruncgil() {
+      const res = await fetch(TRUNCGIL_URL, { cache: "no-store" });
+      if (!res.ok) throw new Error("Kapalıçarşı kaynağı yanıt vermedi");
+      const d = await res.json();
+      if (!d || !d["gram-altin"] || !d.USD) throw new Error("Kapalıçarşı verisi eksik");
+      return d;
+    }
+
+    function truncgilPrice(d, key) {
+      return (d && key && d[key]) ? parseTrNumber(d[key]["Satış"]) : 0;
+    }
+
+    function truncgilAssetPrice(d, asset) {
+      const sym = (asset.symbol || "").trim().toUpperCase();
+      if (asset.category === "emtia") return truncgilPrice(d, emtiaTruncgilKey(sym));
+      if (asset.category === "doviz" && d[sym] && d[sym]["Tür"] === "Döviz") return truncgilPrice(d, sym);
+      return 0;
+    }
+
+    function applyTruncgilRates(d) {
+      const usd = truncgilPrice(d, "USD"), eur = truncgilPrice(d, "EUR");
+      const gram = truncgilPrice(d, "gram-altin"), ons = truncgilPrice(d, "ons");
+      if (usd > 0) state.rates.usd = usd;
+      if (eur > 0) state.rates.eur = eur;
+      if (gram > 0) state.rates.gram = gram;
+      if (ons > 0) state.rates.ons = ons;
+    }
+
+    async function fetchFintablesPrice(code) {
+      const res = await fetch(`https://api.fintables.com/funds/${encodeURIComponent(code)}/price/`);
+      if (!res.ok) throw new Error("Fon bulunamadı");
+      const j = await res.json();
+      const p = Number(j && j.price);
+      if (!(p > 0)) throw new Error("Fon fiyatı yok");
+      return { price: p, day: j.day || "" };
+    }
+
+    // Yeni varlık eklerken hızlı doğrulama: emtia/döviz/fon için yeni kaynaklar
+    async function quickLivePrice(cat, sym) {
+      if (cat === "fon") {
+        const r = await fetchFintablesPrice(sym);
+        return { price: r.price, label: `TEFAS fonu (fiyat tarihi ${r.day || "?"})` };
       }
-      if (btn) { btn.disabled = true; btn.textContent = "⏳ Çekiliyor..."; }
+      if (cat === "emtia" || cat === "doviz") {
+        const d = await fetchTruncgil();
+        applyTruncgilRates(d);
+        const p = truncgilAssetPrice(d, { category: cat, symbol: sym });
+        if (p > 0) return { price: p, label: "Kapalıçarşı satış fiyatı" };
+      }
+      return null;
+    }
 
-      try {
-        const ySet = new Set(["USDTRY=X", "EURTRY=X", "GC=F"]);
-        const assetMap = [];
-        state.assets.forEach(a => {
-          if (a.category === "emtia" && getEmtiaPriceFromGram(a.symbol, 1000) > 0) return;
-          const ySym = mapToYahooSymbol(a.category, a.symbol);
-          ySet.add(ySym);
-          assetMap.push({ asset: a, ySym });
-        });
+    // Eski yöntem: Apps Script üzerinden (GOOGLEFINANCE). Sadece verilen varlıklar ve
+    // istenirse kurlar için çalışır. Güncellenen varlık id'lerini döndürür.
+    async function refreshViaAppsScript(targetAssets, needRates) {
+      const updated = new Set();
+      const ySet = new Set(needRates ? ["USDTRY=X", "EURTRY=X", "GC=F"] : []);
+      const assetMap = [];
+      targetAssets.forEach(a => {
+        if (a.category === "emtia") return; // emtia gram fiyatından hesaplanır
+        const ySym = mapToYahooSymbol(a.category, a.symbol);
+        ySet.add(ySym);
+        assetMap.push({ asset: a, ySym });
+      });
+      if (!ySet.size) return updated;
 
-        const res = await fetch(driveRequestUrl({ action: "quotes", symbols: Array.from(ySet).join(",") }));
-        const json = await res.json();
-        if (json && json.auth === false) throw new Error("Gizli anahtar eşleşmiyor (Ayarlar > Gizli Anahtar).");
+      const res = await fetch(driveRequestUrl({ action: "quotes", symbols: Array.from(ySet).join(",") }));
+      const json = await res.json();
+      if (json && json.auth === false) throw new Error("Gizli anahtar eşleşmiyor (Ayarlar > Gizli Anahtar).");
+      if (!json || !json.ok || !json.quotes) throw new Error("Apps Script yanıtı eski sürümde.");
 
-        if (!json || !json.ok || !json.quotes) {
-          throw new Error("Apps Script yanıtı eski sürümde. Ayarlar > Kurulum Kodu'ndan güncelle.");
-        }
-
-        const q = json.quotes;
+      const q = json.quotes;
+      if (needRates) {
         if (q["USDTRY=X"]?.price) state.rates.usd = Number(q["USDTRY=X"].price);
         if (q["EURTRY=X"]?.price) state.rates.eur = Number(q["EURTRY=X"].price);
         if (q["GC=F"]?.price) {
           state.rates.ons = Number(q["GC=F"].price);
-          if (state.rates.usd > 0) {
-            state.rates.gram = Number(((state.rates.ons / 31.1034768) * state.rates.usd).toFixed(2));
+          if (state.rates.usd > 0) state.rates.gram = Number(((state.rates.ons / 31.1034768) * state.rates.usd).toFixed(2));
+        }
+      }
+      assetMap.forEach(({ asset, ySym }) => {
+        if (q[ySym]?.price > 0) {
+          let p = Number(q[ySym].price);
+          if (asset.category === "kripto" && ySym.endsWith("-USD") && state.rates.usd > 0) p = p * state.rates.usd;
+          asset.currentPrice = roundPrice(p);
+          updated.add(asset.id);
+        }
+      });
+      return updated;
+    }
+
+    async function refreshAllLivePrices() {
+      const btn = document.getElementById("btn-live-refresh");
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ Çekiliyor..."; }
+      const updated = new Set();
+      const counts = { kapalicarsi: 0, fon: 0, appsScript: 0, hesap: 0 };
+      const notes = [];
+
+      try {
+        // 1) Kapalıçarşı: kurlar + altın + döviz
+        let tg = null;
+        try { tg = await fetchTruncgil(); } catch (e) { notes.push("Kapalıçarşı kaynağına ulaşılamadı"); }
+        if (tg) {
+          applyTruncgilRates(tg);
+          state.assets.forEach(a => {
+            const p = truncgilAssetPrice(tg, a);
+            if (p > 0) { a.currentPrice = roundPrice(p); updated.add(a.id); counts.kapalicarsi++; }
+          });
+        }
+
+        // 2) TEFAS fonları
+        const fonAssets = state.assets.filter(a => a.category === "fon");
+        const fonResults = await Promise.allSettled(fonAssets.map(a => fetchFintablesPrice(a.symbol)));
+        fonResults.forEach((r, i) => {
+          if (r.status === "fulfilled") {
+            fonAssets[i].currentPrice = roundPrice(r.value.price);
+            updated.add(fonAssets[i].id);
+            counts.fon++;
+          }
+        });
+
+        // 3) Gelmeyenler için eski yöntem (Apps Script)
+        const remaining = state.assets.filter(a => !updated.has(a.id) && a.category !== "emtia");
+        const needRates = !tg;
+        if (remaining.length || needRates) {
+          if (driveCfg.url && driveCfg.key) {
+            try {
+              const viaScript = await refreshViaAppsScript(remaining, needRates);
+              viaScript.forEach(id => updated.add(id));
+              counts.appsScript = viaScript.size;
+            } catch (e) {
+              notes.push("Apps Script: " + e.message);
+            }
+          } else if (remaining.length) {
+            notes.push("Hisse/kripto için Ayarlar'dan Apps Script bağlantısı gerekli");
           }
         }
 
-        let updatedCount = 0;
+        // Kapalıçarşı'da karşılığı olmayan emtia: gram fiyatından hesapla (eski yöntem)
         state.assets.forEach(a => {
-          if (a.category === "emtia" && state.rates.gram > 0) {
+          if (a.category === "emtia" && !updated.has(a.id) && state.rates.gram > 0) {
             const p = getEmtiaPriceFromGram(a.symbol, state.rates.gram);
-            if (p > 0) {
-              a.currentPrice = p;
-              updatedCount++;
-            }
-          }
-        });
-        assetMap.forEach(({ asset, ySym }) => {
-          if (q[ySym]?.price > 0) {
-            let p = Number(q[ySym].price);
-            if (asset.category === "kripto" && ySym.endsWith("-USD") && state.rates.usd > 0) {
-              p = p * state.rates.usd;
-            }
-            asset.currentPrice = Number(p.toFixed(2));
-            updatedCount++;
+            if (p > 0) { a.currentPrice = p; updated.add(a.id); counts.hesap++; }
           }
         });
 
         saveState();
-        const quoteCount = Object.keys(q).length;
-        if (quoteCount === 0) {
-          showToast("⚠️ Fiyat çekilemedi. Apps Script kodunu Ayarlar > Kurulum Kodu'ndan güncelleyip Yeni Sürüm dağıt.");
-        } else {
-          showToast(`✅ Kurlar ve ${updatedCount} varlığın canlı fiyatı güncellendi!`);
-        }
+        const missing = state.assets.filter(a => !updated.has(a.id)).map(a => a.symbol);
+        const parts = [];
+        if (counts.kapalicarsi) parts.push(`Kapalıçarşı ${counts.kapalicarsi}`);
+        if (counts.fon) parts.push(`TEFAS ${counts.fon}`);
+        if (counts.appsScript) parts.push(`Apps Script ${counts.appsScript}`);
+        if (counts.hesap) parts.push(`gramdan hesap ${counts.hesap}`);
+        let msg = updated.size ? `✅ ${updated.size} varlık güncellendi (${parts.join(", ")}).` : "⚠️ Hiçbir varlığın fiyatı güncellenemedi.";
+        if (missing.length) msg += ` Güncellenemeyen: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? "…" : ""}.`;
+        if (notes.length) msg += " " + notes.join(" • ");
+        showToast(msg);
       } catch (e) {
         showToast("Hata: " + e.message);
       } finally {
@@ -2616,13 +2844,13 @@
         </div>
 
         <div class="flex-between small muted" style="margin-bottom:10px;">
-          <span>Ort. Maliyet: <strong class="num" style="color:var(--text);">₺${fmtNum(s.avgCost, 2)}</strong></span>
-          <span>Güncel: <strong class="num" style="color:var(--text);">₺${fmtNum(asset.currentPrice, 2)}</strong></span>
+          <span>Ort. Maliyet: <strong class="num" style="color:var(--text);">₺${fmtPrice(s.avgCost)}</strong></span>
+          <span>Güncel: <strong class="num" style="color:var(--text);">₺${fmtPrice(asset.currentPrice)}</strong></span>
         </div>
         ${(asset.lots || []).some(l => l.type === "sell") ? `
           <div class="flex-between small muted" style="margin-bottom:10px;">
             <span>Satışlardan Gerçekleşen K/Z:</span>
-            <strong class="num ${s.realizedPnl >= 0 ? 'pos' : 'neg'}">${s.realizedPnl >= 0 ? '+' : ''}${fmtMoney(s.realizedPnl, true)}</strong>
+            <strong class="num ${s.realizedPnl >= 0 ? 'pos' : 'neg'}">${fmtSigned(s.realizedPnl, true)}</strong>
           </div>` : ""}
         ${s.issues.length ? `
           <div class="preview-box" style="border-color:var(--red); background:var(--red-soft); margin-bottom:10px;">
@@ -2674,7 +2902,7 @@
                     : escapeHTML(l.location || "Belirtilmemiş")
                   }
                 </div>
-                ${l.type === "sell" && s.lotRealized[l.id] !== undefined ? `<div class="xs num ${s.lotRealized[l.id] >= 0 ? 'pos' : 'neg'}" style="font-weight:700;">K/Z: ${s.lotRealized[l.id] >= 0 ? '+' : ''}${fmtMoney(s.lotRealized[l.id], true)}${l.depositId ? ` • 🏦 ${escapeHTML((state.deposits.find(d => d.id === l.depositId) || {}).name || "mevduat")} hesabına eklendi` : ""}</div>` : ""}
+                ${l.type === "sell" && s.lotRealized[l.id] !== undefined ? `<div class="xs num ${s.lotRealized[l.id] >= 0 ? 'pos' : 'neg'}" style="font-weight:700;">K/Z: ${fmtSigned(s.lotRealized[l.id], true)}${l.depositId ? ` • 🏦 ${escapeHTML((state.deposits.find(d => d.id === l.depositId) || {}).name || "mevduat")} hesabına eklendi` : ""}</div>` : ""}
                 ${l.note ? `<div class="xs muted">${escapeHTML(l.note)}</div>` : ""}
               </div>
               <div class="flex-gap" style="flex-shrink:0;">
@@ -2768,8 +2996,8 @@
       const estPnl = qty * (price - s.avgCost);
       box.innerHTML = `
         <div class="flex-between small"><span>Satış Tutarı:</span><strong class="num">₺${fmtNum(total, 2)}</strong></div>
-        <div class="flex-between small"><span>Tahmini Gerçekleşen K/Z:</span><strong class="num ${estPnl >= 0 ? 'pos' : 'neg'}">${estPnl >= 0 ? '+' : ''}₺${fmtNum(estPnl, 2)}</strong></div>
-        <div class="xs muted">Ort. maliyet ₺${fmtNum(s.avgCost, 2)} üzerinden • Elde: ${fmtNum(s.qty, 4)}</div>
+        <div class="flex-between small"><span>Tahmini Gerçekleşen K/Z:</span><strong class="num ${estPnl >= 0 ? 'pos' : 'neg'}">${fmtSigned(estPnl, true)}</strong></div>
+        <div class="xs muted">Ort. maliyet ₺${fmtPrice(s.avgCost)} üzerinden • Elde: ${fmtNum(s.qty, 4)}</div>
       `;
     }
 
@@ -3276,36 +3504,74 @@
     // =========================================================================
     // BUDGET & GOALS MODALS
     // =========================================================================
-    function openBudgetModal(type) {
-      const cats = BUDGET_CATEGORIES[type] || BUDGET_CATEGORIES.expense;
-      openModal(type === "income" ? "Gelir Ekle" : "Gider Ekle", `
-        <div class="field"><label>Tutar (₺)</label><input id="b-amt" type="number" step="any" class="input" placeholder="0" /></div>
+    function budgetCatOptions(type, selected) {
+      const cats = getBudgetCats(type).slice();
+      if (selected && !cats.includes(selected)) cats.push(selected); // listeden silinmiş eski kategori
+      return cats.map(c => `<option value="${escapeAttr(c)}" ${c === selected ? "selected" : ""}>${escapeHTML(c)}</option>`).join("");
+    }
+
+    function onBudgetTypeChange() {
+      const t = document.getElementById("b-type").value;
+      const sel = document.getElementById("b-cat");
+      sel.innerHTML = budgetCatOptions(t, getBudgetCats(t).includes(sel.value) ? sel.value : "");
+    }
+
+    function openBudgetModal(type, id = null) {
+      const tx = id ? state.budget.find(b => b.id === id) : null;
+      const t = tx ? tx.type : type;
+      // Geçmiş bir ay görüntüleniyorsa yeni kaydın tarihi o ayın içinden başlasın
+      const defDate = tx ? tx.date : (budgetMonth === todayISO().slice(0, 7) ? todayISO() : `${budgetMonth}-01`);
+      openModal(tx ? "Hareketi Düzenle" : (t === "income" ? "Gelir Ekle" : "Gider Ekle"), `
+        <div class="grid-2">
+          <div class="field">
+            <label>Tür</label>
+            <select id="b-type" onchange="onBudgetTypeChange()">
+              <option value="income" ${t === "income" ? "selected" : ""}>Gelir</option>
+              <option value="expense" ${t === "expense" ? "selected" : ""}>Gider</option>
+            </select>
+          </div>
+          <div class="field"><label>Tutar (₺)</label><input id="b-amt" type="number" step="any" min="0" class="input" placeholder="0" value="${tx ? tx.amount : ""}" /></div>
+        </div>
         <div class="grid-2">
           <div class="field">
             <label>Kategori</label>
-            <select id="b-cat">${cats.map(c => `<option value="${c}">${c}</option>`).join("")}</select>
+            <select id="b-cat">${budgetCatOptions(t, tx ? tx.category : "")}</select>
           </div>
-          <div class="field"><label>Tarih</label><input id="b-date" type="date" class="input" value="${todayISO()}" /></div>
+          <div class="field"><label>Tarih</label><input id="b-date" type="date" class="input" value="${defDate}" /></div>
         </div>
-        <div class="field"><label>Not</label><input id="b-note" class="input" placeholder="Opsiyonel açıklama..." /></div>
-        <button class="btn ${type === 'income' ? 'btn-green' : 'btn-red'} btn-block" onclick="submitBudget('${type}')">Kaydet</button>
+        <div class="field"><label>Not</label><input id="b-note" class="input" placeholder="Opsiyonel açıklama..." value="${tx ? escapeAttr(tx.note || "") : ""}" /></div>
+        <button class="btn btn-primary btn-block" onclick="submitBudget('${id || ""}')">Kaydet</button>
+        ${tx ? `<button class="btn btn-red btn-block" style="margin-top:8px;" onclick="deleteBudgetTx('${tx.id}')">🗑️ Bu Hareketi Sil</button>` : ""}
       `);
     }
 
-    function submitBudget(type) {
+    function submitBudget(id) {
+      const type = document.getElementById("b-type").value;
       const amount = parseFloat(document.getElementById("b-amt").value);
       if (!(amount > 0)) { showToast("Geçerli tutar gir."); return; }
-      state.budget.push({
-        id: uid(),
+      const rec = {
         type,
         amount,
         category: document.getElementById("b-cat").value,
         date: document.getElementById("b-date").value || todayISO(),
         note: document.getElementById("b-note").value.trim()
-      });
+      };
+      const existing = id ? state.budget.find(b => b.id === id) : null;
+      if (existing) Object.assign(existing, rec);
+      else state.budget.push({ id: uid(), createdAt: Date.now(), ...rec });
       saveState();
       closeModal();
-      showToast(type === "income" ? "Gelir eklendi." : "Gider eklendi.");
+
+      // Limit uyarısı (kaydın ait olduğu ay için)
+      let msg = existing ? "Hareket güncellendi." : (type === "income" ? "Gelir eklendi." : "Gider eklendi.");
+      const limit = type === "expense" ? getBudgetLimit(rec.category) : 0;
+      if (limit > 0) {
+        const spent = monthExpenseByCategory(rec.date.slice(0, 7), rec.category);
+        const pct = (spent / limit) * 100;
+        if (pct > 100) msg = `⚠️ ${rec.category} limiti aşıldı: ${fmtMoney(spent, true)} / ${fmtMoney(limit, true)}`;
+        else if (pct >= 80) msg = `⚠️ ${rec.category} limitinin %${pct.toFixed(0)}'ine ulaştın (${fmtMoney(spent, true)} / ${fmtMoney(limit, true)})`;
+      }
+      showToast(msg);
     }
 
     function deleteBudgetTx(id) {
@@ -3317,9 +3583,79 @@
         () => {
           state.budget = state.budget.filter(b => b.id !== id);
           saveState();
+          closeModal();
           showToast("Hareket silindi.");
         }
       );
+    }
+
+    // ---- Kategori & limit yönetimi ----
+    function openBudgetCategoryModal() {
+      const row = (type, c) => `
+        <div class="flex-between" style="gap:8px; padding:6px 0; border-bottom:1px solid var(--border);">
+          <span class="small" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis;">${escapeHTML(c)}</span>
+          ${type === "expense" ? `<input type="number" min="0" step="any" class="input" style="width:110px; padding:6px 8px;" placeholder="Limit yok" value="${getBudgetLimit(c) || ""}" onchange="setBudgetLimit('${escapeAttr(c)}', this.value)" />` : ""}
+          <button class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="removeBudgetCategory('${type}', '${escapeAttr(c)}')">✕</button>
+        </div>`;
+      openModal("🏷️ Kategoriler & Aylık Limitler", `
+        <div class="xs muted" style="margin-bottom:8px;">Gider kategorilerine aylık limit yazabilirsin (boş = limit yok). Limitin %80'ine gelince ve aşınca uyarır. Kategori silmek eski kayıtları değiştirmez.</div>
+        <div class="xs muted" style="font-weight:700; margin:10px 0 4px;">GİDER KATEGORİLERİ</div>
+        ${getBudgetCats("expense").map(c => row("expense", c)).join("")}
+        <div class="flex-gap" style="margin-top:8px;">
+          <input id="new-exp-cat" class="input" style="flex:1;" placeholder="Yeni gider kategorisi" onkeydown="if(event.key==='Enter') addBudgetCategory('expense')" />
+          <button class="btn btn-primary btn-sm" onclick="addBudgetCategory('expense')">+ Ekle</button>
+        </div>
+        <div class="xs muted" style="font-weight:700; margin:16px 0 4px;">GELİR KATEGORİLERİ</div>
+        ${getBudgetCats("income").map(c => row("income", c)).join("")}
+        <div class="flex-gap" style="margin-top:8px;">
+          <input id="new-inc-cat" class="input" style="flex:1;" placeholder="Yeni gelir kategorisi" onkeydown="if(event.key==='Enter') addBudgetCategory('income')" />
+          <button class="btn btn-primary btn-sm" onclick="addBudgetCategory('income')">+ Ekle</button>
+        </div>
+      `);
+    }
+
+    function ensureBudgetCategories() {
+      state.budgetCategories = state.budgetCategories || {};
+      ["income", "expense"].forEach(t => {
+        if (!Array.isArray(state.budgetCategories[t]) || !state.budgetCategories[t].length) {
+          state.budgetCategories[t] = [...BUDGET_CATEGORIES[t]];
+        }
+      });
+      state.budgetLimits = state.budgetLimits || {};
+    }
+
+    function addBudgetCategory(type) {
+      const inp = document.getElementById(type === "expense" ? "new-exp-cat" : "new-inc-cat");
+      const val = (inp.value || "").trim();
+      if (!val) return;
+      ensureBudgetCategories();
+      if (state.budgetCategories[type].some(c => c.toLocaleLowerCase("tr-TR") === val.toLocaleLowerCase("tr-TR"))) {
+        showToast("Bu kategori zaten var.");
+        return;
+      }
+      state.budgetCategories[type].push(val);
+      saveState();
+      openBudgetCategoryModal();
+      showToast(`"${val}" eklendi.`);
+    }
+
+    function removeBudgetCategory(type, cat) {
+      ensureBudgetCategories();
+      if (state.budgetCategories[type].length <= 1) { showToast("En az bir kategori kalmalı."); return; }
+      state.budgetCategories[type] = state.budgetCategories[type].filter(c => c !== cat);
+      if (type === "expense") delete state.budgetLimits[cat];
+      saveState();
+      openBudgetCategoryModal();
+      showToast(`"${cat}" listeden çıkarıldı (eski kayıtlar korunur).`);
+    }
+
+    function setBudgetLimit(cat, val) {
+      ensureBudgetCategories();
+      const n = parseFloat(val);
+      if (n > 0) state.budgetLimits[cat] = n;
+      else delete state.budgetLimits[cat];
+      saveState();
+      showToast(n > 0 ? `${cat} limiti: ${fmtMoney(n, true)}/ay` : `${cat} limiti kaldırıldı.`);
     }
 
     function openGoalModal() {
