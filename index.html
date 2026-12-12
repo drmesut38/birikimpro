@@ -526,6 +526,32 @@
     .ac-item-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .ac-item-sym { font-weight: 800; font-size: 13px; color: var(--text); }
     .ac-item-name { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #safety-notice, .backup-warn {
+      padding: 12px; margin: 12px 14px 0; background: var(--accent-soft);
+      border: 1px solid var(--accent); border-radius: 12px; font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+    #safety-notice .btn { margin: 8px 6px 0 0; }
+    .backup-warn { margin: 10px 0; }
+    .backup-card .btn, .backup-actions .btn { min-height: 40px; }
+    .backup-info { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+    .backup-symbol { color:var(--accent); padding:10px; background:var(--accent-soft); border-radius:13px; display:flex; }
+    .backup-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .backup-row { padding:12px 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+    .backup-row:first-child { padding-top:0; }
+    .backup-row:last-child { border-bottom:none; }
+    .backup-row .backup-actions { margin-top:9px; }
+    .backup-card details { margin-top:12px; border-top:1px solid var(--border); padding-top:10px; }
+    .backup-card summary { cursor:pointer; font-size:12px; font-weight:700; color:var(--muted); }
+    .backup-table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+    .backup-table td, .backup-table th { border-bottom:1px solid var(--border); padding:7px 2px; text-align:right; }
+    .backup-table td:first-child, .backup-table th:first-child { text-align:left; color:var(--muted); }
+    .backup-table td:last-child { font-weight:700; }
+    .backup-table tr.changed td:last-child { color:var(--accent); }
+    .backup-table th { font-size:12px; }
+    .backup-source { overflow-wrap:anywhere; }
+    @media(max-width:360px) { .backup-actions .btn { padding:7px 4px; } }
+
   </style>
 </head>
 <body>
@@ -549,6 +575,7 @@
       </div>
     </header>
 
+    <div id="safety-notice" role="status" hidden></div>
     <!-- PAGE: HOME -->
     <main id="page-home" class="page active">
       <!-- Hero Portfolio -->
@@ -720,6 +747,35 @@
 
     <!-- PAGE: SETTINGS -->
     <main id="page-settings" class="page">
+    <section class="card backup-card" aria-label="Yedekleme">
+        <div class="backup-info">
+          <div class="backup-symbol">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5Z"/><path d="m8.5 11.5 2.3 2.3 4.7-5"/>
+            </svg>
+          </div>
+          <div>
+            <div class="card-title">Yedeklerim</div>
+            <div class="small muted" id="backup-status"></div>
+          </div>
+        </div>
+        <div class="backup-actions">
+          <button class="btn btn-primary btn-sm" onclick="exportJSON()">JSON yedeği indir</button>
+          <button class="btn btn-secondary btn-sm" onclick="chooseBackup()">Yedek yükle</button>
+          <button class="btn btn-secondary btn-sm" onclick="createLocalBackup()">Şimdi yedekle</button>
+          <button class="btn btn-secondary btn-sm" id="backup-list-btn" onclick="openBackupList()">Yerel yedekler</button>
+          <input type="file" id="import-json-file" accept=".json,application/json" hidden onchange="importJSON(event)" />
+        </div>
+        <div class="small muted" style="margin-top:10px">Bu tarayıcıda son 7 kopya saklanır. Tarayıcı verilerini silersen yedekler de silinir. Kalıcı bir kopya için JSON dosyasını indir.</div>
+        <details>
+          <summary>CSV olarak dışa aktar</summary>
+          <div class="backup-actions" style="margin-top:10px">
+            <button class="btn btn-secondary btn-sm" onclick="exportSummaryCSV()">Varlık özeti</button>
+            <button class="btn btn-secondary btn-sm" onclick="exportLotsCSV()">Hareket geçmişi</button>
+          </div>
+        </details>
+      </section>
+
       <!-- Locations / Banks Management Card -->
       <section class="card">
         <div class="card-header">
@@ -759,7 +815,7 @@
         <div class="switch-row">
           <div>
             <div style="font-weight:700; font-size:13px;">Otomatik Senkronizasyon</div>
-            <div class="xs muted">Her değişiklikten 2 sn sonra Drive'a yazar, açılışta çeker</div>
+            <div class="xs muted">Açılışta ve değişikliklerden 2 saniye sonra sürümleri karşılaştırır.</div>
           </div>
           <label class="switch">
             <input type="checkbox" id="drive-auto-toggle" onchange="toggleAutoSync(this.checked)" />
@@ -768,27 +824,11 @@
         </div>
         <div class="grid-3" style="margin-top:10px;">
           <button class="btn btn-secondary btn-sm" onclick="testDriveConnection()">Test Et</button>
-          <button class="btn btn-green btn-sm" onclick="pushToDrive(true)">Drive'a Gönder</button>
-          <button class="btn btn-blue btn-sm" onclick="pullFromDrive(true)">Drive'dan Çek</button>
+          <button class="btn btn-green btn-sm" onclick="syncDrive('send')">Drive'a Gönder</button>
+          <button class="btn btn-blue btn-sm" onclick="syncDrive('read')">Drive'dan Çek</button>
         </div>
         <div id="drive-last-sync" class="xs muted" style="margin-top:8px;">Son senkronizasyon: Henüz yapılmadı</div>
-        <button class="btn btn-secondary btn-sm btn-block" style="margin-top:8px;" onclick="restoreSyncBackup()">↩️ Senkron Öncesi Yedeği Geri Yükle</button>
-      </section>
 
-      <!-- Backup & Export -->
-      <section class="card">
-        <div class="card-header">
-          <div class="card-title">💾 Yedekleme & Dışa Aktarma</div>
-        </div>
-        <div class="grid-2" style="margin-bottom:8px;">
-          <button class="btn btn-secondary btn-sm" onclick="exportJSON()">📥 JSON Yedek İndir</button>
-          <button class="btn btn-secondary btn-sm" onclick="document.getElementById('import-json-file').click()">📤 JSON Yedek Yükle</button>
-          <input type="file" id="import-json-file" accept=".json" style="display:none;" onchange="importJSON(event)" />
-        </div>
-        <div class="grid-2">
-          <button class="btn btn-secondary btn-sm" onclick="exportSummaryCSV()">📊 Varlık Özeti (CSV)</button>
-          <button class="btn btn-secondary btn-sm" onclick="exportLotsCSV()">📑 Hareket Geçmişi (CSV)</button>
-        </div>
       </section>
 
       <!-- Preferences -->
@@ -1101,6 +1141,142 @@
       };
     }
 
+    const BACKUPS_KEY = "birikimpro_v4_versions";
+    const SYNC_BACKUP_KEY = "birikimpro_v4_sync_backup";
+    const RESCUE_KEY = "birikimpro_v4_damaged";
+    const BACKUP_LIMIT = 7;
+    let savedRaw = null, configRaw = null, damagedRaw = null;
+    let storageBlocked = false, sessionStale = false;
+    let _syncBusy = false, _conflictPending = null, _editSeq = 0;
+    let syncWhenClosed = false;
+    let syncWarning = "";
+
+    function isRecord(x) { return !!x && typeof x === "object" && !Array.isArray(x); }
+
+    // Dış kaynağı, eksik diziler boş dizilerle değiştirilmeden önce denetle.
+    function validatePortfolio(data) {
+      const check = (ok, label) => { if (!ok) throw new Error("Eksik veya geçersiz kayıt • " + label); };
+      const string = v => typeof v === "string" && !!v.trim();
+      const num = v => (typeof v === "number" || string(v)) && Number.isFinite(Number(v));
+      const date = v => string(v) && /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v))
+        && new Date(v).toISOString().slice(0,10) === v;
+      const strings = a => Array.isArray(a) && a.every(string);
+      const oneOf = (v, list) => list.includes(v);
+      const rows = (list, title, test) => {
+        check(Array.isArray(list), title);
+        const seen = new Set();
+        list.forEach((row,i) => {
+          const label = title + " #" + (i+1);
+          check(isRecord(row) && typeof row.id === "string" && /^[a-zA-Z0-9_.:-]+$/.test(row.id) && !seen.has(row.id), label);
+          seen.add(row.id);
+          check(test(row), label);
+        });
+      };
+      check(isRecord(data) && Array.isArray(data.assets), "varlık listesi");
+      check(!["__proto__","driveCfg","key","secret","constructor","prototype"].some(k => Object.hasOwn(data,k)), "dosya türü");
+      for (const [k,label] of [["deposits","mevduatlar"],["budget","bütçe"],["goals","hedefler"],["history","geçmiş"]]) {
+        check(Array.isArray(data[k]), label);
+      }
+      rows(data.assets,"Varlık", a => {
+        rows(a.lots,"Varlık hareketi", l => oneOf(l.type,["buy","sell","transfer"]) && num(l.qty) && Number(l.qty)>0
+          && date(l.date) && (l.location == null || typeof l.location === "string")
+          && (l.type === "transfer" ? string(l.fromLocation) && string(l.toLocation || l.location) : num(l.price)));
+        return Object.hasOwn(ASSET_CATEGORIES,a.category) && string(a.symbol) && num(a.currentPrice)
+          && (a.name == null || typeof a.name === "string");
+      });
+      rows(data.deposits,"Mevduat", d => {
+        if (d.movements !== undefined) rows(d.movements,"Mevduat hareketi", m =>
+          oneOf(m.type,["deposit","withdraw"]) && num(m.amount) && date(m.date));
+        return oneOf(d.type,["daily","term"]) && num(d.principal) && num(d.rate) && date(d.startDate)
+          && (d.type === "daily" || num(d.termDays)) && (d.bank == null || typeof d.bank === "string")
+          && ["taxRate","minFreeLimit"].every(k => d[k] == null || num(d[k]));
+      });
+      rows(data.budget,"Bütçe", b => oneOf(b.type,["income","expense"])
+        && num(b.amount) && date(b.date) && string(b.category));
+      rows(data.goals,"Hedef", g => string(g.title) && num(g.target)
+        && (g.current == null || num(g.current)) && (!g.targetDate || date(g.targetDate))
+        && (!g.currency || oneOf(g.currency,["TRY","USD","GOLD"])));
+      rows(data.policies === undefined ? [] : data.policies,"Poliçe", p => {
+        if (p.payments !== undefined) rows(p.payments,"Prim", m => date(m.date) && num(m.amountOrig) && num(m.amountTRY));
+        return string(p.name) && (!p.currency || oneOf(p.currency,["TRY","USD","EUR","GOLD"]))
+          && (!p.maturityDate || date(p.maturityDate)) && (p.expectedAmount == null || num(p.expectedAmount));
+      });
+      if (data.history !== undefined) check(Array.isArray(data.history) &&
+        data.history.every(h => isRecord(h) && date(h.date) && num(h.totalTRY)), "portföy geçmişi");
+      if (data.rates !== undefined) check(isRecord(data.rates) &&
+        ["gram","ons","usd","eur"].every(k => !(k in data.rates) || num(data.rates[k])), "kurlar");
+      if (data.locations !== undefined) check(strings(data.locations),"konumlar");
+      if (data.budgetCategories !== undefined) check(isRecord(data.budgetCategories)
+        && strings(data.budgetCategories.income) && strings(data.budgetCategories.expense),"bütçe kategorileri");
+      if (data.budgetLimits !== undefined) check(isRecord(data.budgetLimits) &&
+        Object.values(data.budgetLimits).every(num),"bütçe limitleri");
+      if (data.updatedAt !== undefined) check(num(data.updatedAt), "kayıt zamanı");
+      return data;
+    }
+
+    function loadState() {
+      try {
+        savedRaw = localStorage.getItem(STORAGE_KEY);
+      } catch {
+        storageBlocked = true;
+        return getEmptyState();
+      }
+      if (savedRaw === null) return getEmptyState();
+      try {
+        return mergeWithDefaults(validatePortfolio(JSON.parse(savedRaw)));
+      } catch {
+        damagedRaw = savedRaw;
+        return getEmptyState();
+      }
+    }
+
+    function loadDriveCfg() {
+      const defaults = { url:"", key:"", autoSync:false, lastSync:null, remoteRev:null, dirty:false, review:false };
+      try {
+        configRaw = localStorage.getItem(DRIVE_CFG_KEY);
+        if (configRaw === null) return defaults;
+        const stored = JSON.parse(configRaw);
+        if (!isRecord(stored)) throw new Error();
+        const cfg = {...defaults,...stored};
+        if (!("remoteRev" in stored) && savedRaw !== null) cfg.dirty = true;
+        return cfg;
+      } catch {
+        storageBlocked = true;
+        return defaults;
+      }
+    }
+
+    function canWrite() { return !storageBlocked && !sessionStale && damagedRaw === null; }
+
+    function checkSession() {
+      try {
+        if (localStorage.getItem(STORAGE_KEY) !== savedRaw || localStorage.getItem(DRIVE_CFG_KEY) !== configRaw) {
+          sessionStale = true;
+        }
+      } catch { storageBlocked = true; }
+      if (sessionStale || storageBlocked) {
+        clearTimeout(autoSyncTimer);
+        renderSettingsUI();
+        return false;
+      }
+      return true;
+    }
+
+    function saveDriveCfg() {
+      try {
+        if (!checkSession() || !canWrite()) throw new Error();
+        const next = JSON.stringify(driveCfg);
+        localStorage.setItem(DRIVE_CFG_KEY, next);
+        configRaw = next;
+        return true;
+      } catch {
+        driveCfg = loadDriveCfg();
+        renderSettingsUI();
+        showToast("Ayarlar kaydedilemedi. Depolama alanını ve açık sekmeleri kontrol et.");
+        return false;
+      }
+    }
+
     let state = loadState();
     let driveCfg = loadDriveCfg();
     let activeTab = "home";
@@ -1109,7 +1285,7 @@
     let autoSyncTimer = null;
 
     // Kayıtlı/yüklenen veriyi açarken eksik bölümler için kullanılacak BOŞ varsayılanlar.
-    // (getDefaultState örnek portföy içerir; sadece ilk açılışta ve "Örnek Veriyi Yükle"de kullanılır.)
+    // (getDefaultState örnek portföy içerir; örnek kayıtlar yalnızca "Örnek Veriyi Yükle" seçilirse gösterilir.)
     function getEmptyState() {
       return {
         ...getDefaultState(),
@@ -1135,35 +1311,6 @@
       return merged;
     }
 
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return getDefaultState();
-        return mergeWithDefaults(JSON.parse(raw));
-      } catch (e) {
-        return getDefaultState();
-      }
-    }
-
-    function loadDriveCfg() {
-      const defaults = { url: "", key: "", autoSync: false, lastSync: null, remoteRev: null, dirty: false };
-      try {
-        const raw = localStorage.getItem(DRIVE_CFG_KEY);
-        if (!raw) return defaults;
-        const cfg = Object.assign({}, defaults, JSON.parse(raw));
-        // Eski sürümden geçiş: bu cihazın Drive ile hangi noktada eşit olduğu bilinmiyor.
-        // Güvenli taraf: "gönderilmemiş değişiklik var" say, böylece ilk senkronda sessiz ezme olmaz, sorulur.
-        if (!("remoteRev" in JSON.parse(raw))) cfg.dirty = true;
-        return cfg;
-      } catch (e) {
-        return defaults;
-      }
-    }
-
-    function saveDriveCfg() {
-      localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveCfg));
-    }
-
     function upsertTodayHistorySnapshot() {
       const s = computePortfolioSummary();
       const t = todayISO();
@@ -1173,19 +1320,87 @@
       else state.history.push({ date: t, totalTRY: s.totalValue });
     }
 
-    function saveState(skipCloud) {
-      state.updatedAt = Date.now();
-      upsertTodayHistorySnapshot();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      if (!skipCloud) {
-        _editSeq++;
-        driveCfg.dirty = true;
-        saveDriveCfg();
+    let committed = JSON.stringify(state);
+
+    function needStorage() {
+      if (!checkSession() || !canWrite()) throw new Error("Bu sekmede kayıt durdu. Üstteki uyarıyı kontrol et.");
+    }
+
+    // İki anahtarın arasındaki bir kesinti de gönderilmemiş veri olarak algılansın.
+    function commitPortfolio(next, cfg, reason = "", recovery = false) {
+      if (!checkSession() || (damagedRaw !== null && !recovery)) throw new Error("Kayıt durdu. Üstteki uyarıyı kontrol et.");
+      const candidate = JSON.stringify(next);
+      validatePortfolio(JSON.parse(candidate));
+      if (recovery && damagedRaw !== null) {
+        const old = localStorage.getItem(RESCUE_KEY);
+        if (old !== null && old !== damagedRaw) throw new Error("Önce önceki ham kaydı indirip sakla. Dosyanın üzerine yazılmadı.");
+        localStorage.setItem(RESCUE_KEY, damagedRaw);
+      } else if (savedRaw !== null && reason) {
+        keepBackup(JSON.parse(committed), reason);
       }
+      const previousConfig = configRaw;
+      const newConfig = JSON.stringify(cfg);
+      const staged = cfg.dirty ? newConfig : JSON.stringify({...driveCfg,dirty:true});
+      if (staged !== configRaw) localStorage.setItem(DRIVE_CFG_KEY, staged);
+      try {
+        localStorage.setItem(STORAGE_KEY, candidate);
+      } catch (err) {
+        try {
+          if (previousConfig === null) localStorage.removeItem(DRIVE_CFG_KEY);
+          else localStorage.setItem(DRIVE_CFG_KEY, previousConfig);
+        } catch { sessionStale = true; }
+        throw err;
+      }
+      savedRaw = committed = candidate;
+      damagedRaw = null;
+      state = next;
+      driveCfg = cfg;
+      configRaw = staged;
+      if (newConfig !== staged) {
+        try {
+          localStorage.setItem(DRIVE_CFG_KEY, newConfig);
+          configRaw = newConfig;
+        } catch {
+          driveCfg = JSON.parse(staged);
+          sessionStale = true;
+        }
+      }
+      _editSeq++;
       renderAll();
-      if (!skipCloud && driveCfg.autoSync && driveCfg.url) {
-        scheduleAutoSync();
+    }
+
+    function storageMessage(err) {
+      if (err?.name === "QuotaExceededError" || err?.name === "SecurityError") {
+        return "Tarayıcıya yazılamadı. JSON yedeğini indir ve depolama alanını kontrol et.";
       }
+      return err?.message || "Kayıt tamamlanamadı.";
+    }
+
+    function saveState(skipCloud = false, reason = "") {
+      try {
+        needStorage();
+        if (skipCloud) {
+          // Tema, gizlilik ve görüntüleme birimi portföy geçmişini değiştirmez.
+          const next = JSON.stringify(state);
+          localStorage.setItem(STORAGE_KEY, next);
+          committed = savedRaw = next;
+          renderAll();
+          return true;
+        }
+        state.updatedAt = Date.now();
+        upsertTodayHistorySnapshot();
+        if (!reason && savedRaw !== null && !readVersions().some(b => b.day === todayISO() && b.daily)) {
+          reason = "Günün ilk değişikliğinden önce";
+        }
+        commitPortfolio(state, {...driveCfg,dirty:true}, reason);
+      } catch (err) {
+        state = JSON.parse(committed);
+        renderAll();
+        showToast("Kaydedilmedi. " + storageMessage(err));
+        return false;
+      }
+      if (driveCfg.autoSync && driveCfg.url && !driveCfg.review) scheduleAutoSync();
+      return true;
     }
 
     function showToast(msg) {
@@ -1214,7 +1429,7 @@
       }
       state.locations.push(val);
       inp.value = "";
-      saveState();
+      if (!saveState()) return;
       showToast(`"${val}" eklendi.`);
     }
 
@@ -1228,7 +1443,8 @@
         () => {
           state.locations = getLocations().slice();
           const removed = state.locations.splice(idx, 1)[0];
-          saveState();
+          if (!saveState(false, "Silme veya aktarma öncesi")) return;
+          closeModal();
           showToast(`"${removed}" listeden çıkarıldı.`);
         }
       );
@@ -1789,7 +2005,7 @@
       state.history = realPts
         .concat(estPts.map(p => ({ date: p.date, totalTRY: Number(p.totalTRY.toFixed(2)), est: true })))
         .sort((a, b) => a.date.localeCompare(b.date));
-      saveState();
+      if (!saveState()) return;
       showToast(`${estPts.length} eski tarih tahmini olarak eklendi (kesik çizgi). Gerçek kayıtlara dokunulmadı.`);
     }
 
@@ -1797,7 +2013,7 @@
       const n = (state.history || []).filter(h => h.est).length;
       if (!n) return;
       state.history = state.history.filter(h => !h.est);
-      saveState();
+      if (!saveState(false, "Silme veya aktarma öncesi")) return;
       showToast(`${n} tahmini nokta kaldırıldı.`);
     }
 
@@ -1969,7 +2185,7 @@
           .filter(a => a.category === catKey)
           .map(a => ({ asset: a, stats: computeAssetStats(a) }))
           .filter(({ asset, stats }) => {
-            if (query && !asset.symbol.toLowerCase().includes(query) && !asset.name.toLowerCase().includes(query)) return false;
+            if (query && !asset.symbol.toLowerCase().includes(query) && !(asset.name || "").toLowerCase().includes(query)) return false;
             if (activeLocationFilter !== "ALL") {
               return stats.locations.some(l => l.location === activeLocationFilter);
             }
@@ -2053,7 +2269,7 @@
 
     function toggleIncludePolicies(checked) {
       state.includePoliciesInTotal = !!checked;
-      saveState();
+      if (!saveState()) return;
       showToast(checked ? "Poliçeler toplam bakiyeye dahil edildi." : "Poliçeler toplam bakiyeden çıkarıldı.");
     }
 
@@ -2362,6 +2578,7 @@
     }
 
     function renderSettingsUI() {
+      renderBackupStatus();
       const locsEl = document.getElementById("settings-locations-list");
       if (locsEl) {
         const locs = getLocations();
@@ -2386,8 +2603,11 @@
           : "Son senkronizasyon: Henüz yapılmadı")
           + (driveCfg.dirty && driveCfg.url ? " • gönderilmemiş değişiklik var" : "");
       }
-      if (typeof _conflictPending !== "undefined" && _conflictPending) updateSyncBadge("err", "Çakışma — karar bekliyor");
+      if (storageBlocked || damagedRaw !== null || sessionStale) updateSyncBadge("err", "Kayıt durdu");
+      else if (_conflictPending) updateSyncBadge("err", "Sürüm seç");
+      else if (driveCfg.url && driveCfg.review) updateSyncBadge("err", "Onay bekliyor");
       else if (driveCfg.url && !driveCfg.key) updateSyncBadge("err", "Anahtar yok");
+      else if (driveCfg.dirty && driveCfg.url) updateSyncBadge("idle", "Gönderilmedi");
       else updateSyncBadge(driveCfg.url ? (driveCfg.lastSync ? "ok" : "idle") : "local");
     }
 
@@ -2428,6 +2648,7 @@
     let _confirmCallback = null;
 
     function openModal(title, html) {
+      document.getElementById("modal-sheet").scrollTop = 0;
       document.getElementById("modal-title").textContent = title;
       document.getElementById("modal-body").innerHTML = html;
       document.getElementById("modal-backdrop").classList.add("open");
@@ -2435,6 +2656,10 @@
     function closeModal() {
       _confirmCallback = null;
       document.getElementById("modal-backdrop").classList.remove("open");
+      if (syncWhenClosed) {
+        syncWhenClosed = false;
+        if (driveCfg.autoSync && !driveCfg.review && !_conflictPending) scheduleAutoSync(true);
+      }
     }
     function closeModalOnBackdrop(e) { if (e.target.id === "modal-backdrop") closeModal(); }
 
@@ -2984,7 +3209,7 @@
           }
         });
 
-        saveState();
+        if (!saveState()) return;
         const missing = state.assets.filter(a => !updated.has(a.id) && a.category !== "fon").map(a => a.symbol);
         const parts = [];
         if (counts.appsScript) parts.push(`Google Finance ${counts.appsScript}`);
@@ -3028,7 +3253,7 @@
         state.assets.push({ id: uid(), category: cat, symbol: sym, name, currentPrice: cur, lots: [lot] });
         showToast(`${sym} portföye eklendi.`);
       }
-      saveState();
+      if (!saveState()) return;
       closeModal();
     }
 
@@ -3256,7 +3481,7 @@
         linkDep.movements.push({ id: moveId, type: "deposit", amount: Number((qty * price).toFixed(2)), date, note: `${asset.symbol} satışı`, fromLotId: id });
       }
 
-      saveState();
+      if (!saveState()) return;
       openAssetDetailModal(assetId);
       showToast(linkDep ? `Satış kaydedildi, ₺${fmtNum(qty * price, 2)} "${linkDep.name}" hesabına eklendi.` : "Hareket kaydedildi.");
     }
@@ -3276,7 +3501,7 @@
         });
         if (!ok) { openAssetDetailModal(assetId); return; }
         removeLinkedDepositMove(lot);
-        saveState();
+        if (!saveState(false, "Silme veya aktarma öncesi")) return;
         openAssetDetailModal(assetId);
         showToast("Hareket silindi.");
       };
@@ -3396,7 +3621,7 @@
         }
       });
       if (!ok) return;
-      saveState();
+      if (!saveState()) return;
       openAssetDetailModal(assetId);
       showToast(`${fmtNum(qty, 4)} ${asset.symbol} → ${toLocation} aktarıldı.`);
     }
@@ -3418,7 +3643,7 @@
       const p = parseFloat(document.getElementById("up-price").value);
       if (!asset || !(p >= 0)) return;
       asset.currentPrice = p;
-      saveState();
+      if (!saveState()) return;
       openAssetDetailModal(assetId);
       showToast(`${asset.symbol} fiyatı güncellendi.`);
     }
@@ -3428,7 +3653,7 @@
       if (!asset) return;
       const cb = () => {
         state.assets = state.assets.filter(a => a.id !== assetId);
-        saveState();
+        if (!saveState(false, "Silme veya aktarma öncesi")) return;
         closeModal();
         showToast("Varlık silindi.");
       };
@@ -3507,7 +3732,7 @@
         if (idx >= 0) {
           state.policies[idx] = { ...state.policies[idx], name, institution, currency, maturityDate, expectedAmount, note };
         }
-        saveState();
+        if (!saveState()) return;
         openPolicyDetailModal(polId);
         showToast("Poliçe güncellendi.");
       } else {
@@ -3521,7 +3746,7 @@
         const newPol = { id: uid(), name, institution, currency, maturityDate, expectedAmount, note, payments };
         state.policies.push(newPol);
         collapsedGroups.policies = false;
-        saveState();
+        if (!saveState()) return;
         openPolicyDetailModal(newPol.id);
         showToast("Vadeli poliçe eklendi.");
       }
@@ -3631,7 +3856,7 @@
       } else {
         pol.payments.push({ id: uid(), date, amountOrig, amountTRY, note });
       }
-      saveState();
+      if (!saveState()) return;
       openPolicyDetailModal(polId);
       showToast("Prim ödemesi kaydedildi.");
     }
@@ -3641,7 +3866,7 @@
       if (!pol) return;
       const cb = () => {
         pol.payments = (pol.payments || []).filter(x => x.id !== payId);
-        saveState();
+        if (!saveState(false, "Silme veya aktarma öncesi")) return;
         openPolicyDetailModal(polId);
         showToast("Prim ödemesi silindi.");
       };
@@ -3717,7 +3942,7 @@
       }
 
       state.policies = (state.policies || []).filter(x => x.id !== polId);
-      saveState();
+      if (!saveState(false, "Silme veya aktarma öncesi")) return;
       closeModal();
       showToast(`${pol.name} portföye aktarıldı!`);
     }
@@ -3727,7 +3952,7 @@
       if (!pol) return;
       const cb = () => {
         state.policies = (state.policies || []).filter(x => x.id !== polId);
-        saveState();
+        if (!saveState(false, "Silme veya aktarma öncesi")) return;
         closeModal();
         showToast("Poliçe silindi.");
       };
@@ -3773,7 +3998,7 @@
           if (a.symbol === "EUR") a.currentPrice = state.rates.eur;
         });
       }
-      saveState();
+      if (!saveState()) return;
       closeModal();
       showToast("Kurlar güncellendi.");
     }
@@ -3784,7 +4009,7 @@
       const idx = state.history.findIndex(h => h.date === t);
       if (idx >= 0) state.history[idx] = { date: t, totalTRY: s.totalValue };
       else state.history.push({ date: t, totalTRY: s.totalValue });
-      saveState();
+      if (!saveState()) return;
       showToast("Bugünkü portföy değeri grafiğe kaydedildi.");
     }
 
@@ -3920,7 +4145,7 @@
           id: uid(), type, name, bank, principal, rate, taxRate, termDays, minFreeLimit, startDate, movements: []
         });
       }
-      saveState();
+      if (!saveState()) return;
       closeModal();
       showToast("Mevduat kaydedildi.");
     }
@@ -3989,7 +4214,7 @@
         if (!(amt > 0)) { showToast("Geçerli tutar gir."); return; }
         d.movements.push({ id: uid(), type, amount: amt, date });
       }
-      saveState();
+      if (!saveState()) return;
       closeModal();
       showToast("Günlük mevduat bakiyesi güncellendi.");
     }
@@ -4002,7 +4227,8 @@
         "Bu mevduat hesabına ait bakiye, faiz ve hareket kayıtları kalıcı olarak silinecek.",
         () => {
           state.deposits = state.deposits.filter(d => d.id !== depId);
-          saveState();
+          if (!saveState(false, "Silme veya aktarma öncesi")) return;
+          closeModal();
           showToast("Mevduat silindi.");
         }
       );
@@ -4066,7 +4292,7 @@
       const existing = id ? state.budget.find(b => b.id === id) : null;
       if (existing) Object.assign(existing, rec);
       else state.budget.push({ id: uid(), createdAt: Date.now(), ...rec });
-      saveState();
+      if (!saveState()) return;
       closeModal();
 
       // Limit uyarısı (kaydın ait olduğu ay için)
@@ -4089,7 +4315,7 @@
         "Bu gelir/gider kaydı aylık bütçe ve tasarruf özetinden kaldırılacak.",
         () => {
           state.budget = state.budget.filter(b => b.id !== id);
-          saveState();
+          if (!saveState(false, "Silme veya aktarma öncesi")) return;
           closeModal();
           showToast("Hareket silindi.");
         }
@@ -4141,7 +4367,7 @@
         return;
       }
       state.budgetCategories[type].push(val);
-      saveState();
+      if (!saveState()) return;
       openBudgetCategoryModal();
       showToast(`"${val}" eklendi.`);
     }
@@ -4151,7 +4377,7 @@
       if (state.budgetCategories[type].length <= 1) { showToast("En az bir kategori kalmalı."); return; }
       state.budgetCategories[type] = state.budgetCategories[type].filter(c => c !== cat);
       if (type === "expense") delete state.budgetLimits[cat];
-      saveState();
+      if (!saveState(false, "Silme veya aktarma öncesi")) return;
       openBudgetCategoryModal();
       showToast(`"${cat}" listeden çıkarıldı (eski kayıtlar korunur).`);
     }
@@ -4161,7 +4387,7 @@
       const n = parseFloat(val);
       if (n > 0) state.budgetLimits[cat] = n;
       else delete state.budgetLimits[cat];
-      saveState();
+      if (!saveState()) return;
       showToast(n > 0 ? `${cat} limiti: ${fmtMoney(n, true)}/ay` : `${cat} limiti kaldırıldı.`);
     }
 
@@ -4239,7 +4465,7 @@
       const existing = id ? state.goals.find(x => x.id === id) : null;
       if (existing) Object.assign(existing, rec);
       else state.goals.push({ id: uid(), ...rec });
-      saveState();
+      if (!saveState()) return;
       closeModal();
       showToast(existing ? "Hedef güncellendi." : "Hedef eklendi.");
     }
@@ -4252,7 +4478,7 @@
         "Bu birikim hedefi hedefler listesinden kalıcı olarak kaldırılacak.",
         () => {
           state.goals = state.goals.filter(x => x.id !== id);
-          saveState();
+          if (!saveState(false, "Silme veya aktarma öncesi")) return;
           closeModal();
           showToast("Hedef silindi.");
         }
@@ -4262,7 +4488,7 @@
     // =========================================================================
     // GOOGLE DRIVE SYNC (APPS SCRIPT)
     // =========================================================================
-    const APPS_SCRIPT_TEMPLATE = `// BirikimPro Apps Script — v2 (gizli anahtar + çakışma koruması)
+    const APPS_SCRIPT_TEMPLATE = `// BirikimPro Apps Script — v3 (kilitli okuma ve sürüm denetimi)
 // Bu anahtar uygulamadaki "Gizli Anahtar" ile aynı olmalı. Kimseyle paylaşma.
 const SECRET = '__BIRIKIMPRO_SECRET__';
 const FILE_NAME = 'birikimpro_data.json';
@@ -4390,9 +4616,15 @@ function doGet(e) {
       const list = params.symbols.split(',').map(s => s.trim()).filter(Boolean);
       return ContentService.createTextOutput(JSON.stringify({ ok: true, quotes: fetchQuotesBatch_(list) })).setMimeType(ContentService.MimeType.JSON);
     }
-    const file = getOrCreateFile_();
-    const content = file.getBlob().getDataAsString('UTF-8') || '{}';
-    return json_({ ok: true, rev: currentRev_(file), data: JSON.parse(content) });
+    const readLock = LockService.getScriptLock();
+    readLock.waitLock(15000);
+    try {
+      const file = getOrCreateFile_();
+      const content = file.getBlob().getDataAsString('UTF-8') || '{}';
+      return json_({ ok: true, locked: true, rev: currentRev_(file), data: JSON.parse(content) });
+    } finally {
+      readLock.releaseLock();
+    }
   } catch (err) {
     return json_({ ok: false, error: err.toString() });
   }
@@ -4409,8 +4641,12 @@ function doPost(e) {
     if (!incoming || !Array.isArray(incoming.assets)) return json_({ ok: false, error: 'Geçersiz veri' });
     const file = getOrCreateFile_();
     const rev = currentRev_(file);
-    // Bu cihaz Drive'daki son sürümü görmeden yazmaya çalışıyorsa reddet (force hariç)
-    if (params.force !== '1' && hasData_(file) && String(params.base) !== String(rev)) {
+    const existing = JSON.parse(file.getBlob().getDataAsString('UTF-8'));
+    if (!existing || Array.isArray(existing) || typeof existing !== 'object' ||
+        (!Array.isArray(existing.assets) && (Object.keys(existing).length !== 0 || rev !== 0))) {
+      return json_({ok: false, error: 'Drive dosyası doğrulanamadı. Kayıt durdu.'});
+    }
+    if (String(params.base) !== String(rev)) {
       return json_({ ok: false, conflict: true, rev: rev });
     }
     file.setContent(body);
@@ -4437,7 +4673,7 @@ function doPost(e) {
     function openAppsScriptModal() {
       if (!driveCfg.key) {
         driveCfg.key = generateDriveKey();
-        saveDriveCfg();
+        if (!saveDriveCfg()) return;
         renderSettingsUI();
       }
       openModal("Google Apps Script Kurulum Kodu", `
@@ -4462,15 +4698,39 @@ function doPost(e) {
       navigator.clipboard.writeText(buildAppsScriptCode(driveCfg.key)).then(() => showToast("Apps Script kodu kopyalandı!"));
     }
 
-    function saveDriveUrl(val) {
-      driveCfg.url = val.trim();
-      saveDriveCfg();
+    function updateDriveSetting(field,value) {
+      if (driveCfg[field] === value) return;
+      if (_syncBusy) { renderSettingsUI(); showToast("Eşitleme bitince tekrar dene."); return; }
+      clearTimeout(autoSyncTimer);
+      driveCfg[field] = value;
+      driveCfg.remoteRev = null;
+      driveCfg.lastSync = null;
+      driveCfg.dirty = savedRaw !== null;
+      if (!saveDriveCfg()) return;
+      _conflictPending = null;
+      syncWarning = "";
       renderSettingsUI();
     }
 
-    function saveDriveKey(val) {
-      driveCfg.key = String(val || "").trim().replace(/[^A-Za-z0-9_-]/g, "");
-      saveDriveCfg();
+    function saveDriveUrl(val) { updateDriveSetting("url",val.trim()); }
+    function saveDriveKey(val) { updateDriveSetting("key",String(val || "").trim().replace(/[^A-Za-z0-9_-]/g, "")); }
+
+    function toggleAutoSync(checked) {
+      clearTimeout(autoSyncTimer);
+      driveCfg.autoSync = checked;
+      if (!saveDriveCfg()) return;
+      renderSettingsUI();
+      showToast(checked ? "Otomatik eşitleme açıldı." : "Otomatik eşitleme kapatıldı.");
+      if (checked && driveCfg.url && !driveCfg.review && !_conflictPending) syncDrive("auto");
+    }
+
+    function scheduleAutoSync(includeRead = false) {
+      clearTimeout(autoSyncTimer);
+      if (_conflictPending || driveCfg.review || !canWrite() || !driveCfg.autoSync || !driveCfg.url) return;
+      updateSyncBadge("busy", "Kaydediliyor…");
+      autoSyncTimer = setTimeout(() => {
+        if (driveCfg.autoSync && (includeRead || driveCfg.dirty) && !_conflictPending && !driveCfg.review && canWrite()) syncDrive("auto");
+      }, 2000);
     }
 
     function copyDriveKey() {
@@ -4504,19 +4764,6 @@ function doPost(e) {
       return true;
     }
 
-    function toggleAutoSync(checked) {
-      driveCfg.autoSync = checked;
-      saveDriveCfg();
-      showToast(checked ? "Otomatik Drive senkronizasyonu açıldı." : "Otomatik senkronizasyon kapatıldı.");
-    }
-
-    function scheduleAutoSync() {
-      clearTimeout(autoSyncTimer);
-      if (_conflictPending) { updateSyncBadge("err", "Çakışma — karar bekliyor"); return; }
-      updateSyncBadge("busy", "Kaydediliyor...");
-      autoSyncTimer = setTimeout(() => pushToDrive(false), 2000);
-    }
-
     async function testDriveConnection() {
       if (!requireDriveSetup(true)) return;
       updateSyncBadge("busy", "Test ediliyor...");
@@ -4532,38 +4779,134 @@ function doPost(e) {
       }
     }
 
-    // ---- Çakışma koruması ----
-    // driveCfg.remoteRev: bu cihazın en son gördüğü Drive revizyonu (sunucu sayacı, saatten bağımsız)
-    // driveCfg.dirty: bu cihazda Drive'a henüz gönderilmemiş değişiklik var mı
-    let _editSeq = 0;           // oturum içi değişiklik sayacı (işlem sürerken yapılan değişikliği yakalar)
-    let _conflictPending = null; // { data, rev } — kullanıcı karar verene kadar otomatik gönderim durur
-    let _syncBusy = false;
-    const SYNC_BACKUP_KEY = "birikimpro_v4_sync_backup";
-
-    function saveSyncBackup(side, data) {
-      try {
-        localStorage.setItem(SYNC_BACKUP_KEY, JSON.stringify({ savedAt: Date.now(), side, state: data }));
-      } catch (e) {}
+    function displayTime(ts) {
+      return ts ? new Date(Number(ts)).toLocaleString("tr-TR", {day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"}) : "Tarih yok";
+    }
+    function readVersions() {
+      const raw = localStorage.getItem(BACKUPS_KEY);
+      const list = raw === null ? [] : JSON.parse(raw);
+      if (!Array.isArray(list) || list.some(b => !isRecord(b) || !isRecord(b.state))) {
+        throw new Error("Yerel yedekler okunamadı. Önce JSON yedeği indir.");
+      }
+      return list;
     }
 
-    function restoreSyncBackup() {
-      let bk = null;
-      try { bk = JSON.parse(localStorage.getItem(SYNC_BACKUP_KEY) || "null"); } catch (e) {}
-      if (!bk || !bk.state) { showToast("Senkron öncesi yedek bulunmuyor."); return; }
-      const when = new Date(bk.savedAt).toLocaleString("tr-TR");
-      const sideTxt = bk.side === "drive" ? "Drive'daki" : "bu cihazdaki";
-      askDeleteConfirm(
-        `${when} tarihinde ezilen ${sideTxt} veri geri yüklensin mi?`,
-        "Şu anki veriler bu yedekle değiştirilir (önce şu anki hali de yedeğe alınır). Sonra Drive'a gönderebilirsin.",
-        () => {
-          const current = JSON.parse(JSON.stringify(state));
-          state = mergeWithDefaults(bk.state);
-          saveSyncBackup("cihaz", current);
-          saveState();
-          closeModal();
-          showToast("Yedek geri yüklendi.");
-        }
-      );
+    function keepBackup(data, reason) {
+      validatePortfolio(data);
+      const all = readVersions();
+      const day = todayISO();
+      const same = all.find(b => JSON.stringify(b.state) === JSON.stringify(data));
+      const daily = reason === "Günün ilk değişikliğinden önce" || !!(same && same.day === day && same.daily);
+      const entry = {id:uid(), savedAt:Date.now(), day, daily, reason, state:data};
+      const updated = [entry,...all.filter(b => b !== same)].slice(0,BACKUP_LIMIT);
+      localStorage.setItem(BACKUPS_KEY, JSON.stringify(updated));
+    }
+
+    function listAllBackups() {
+      const list = readVersions();
+      // Eski sürümün tek eşitleme yedeği korunur.
+      try {
+        const old = JSON.parse(localStorage.getItem(SYNC_BACKUP_KEY) || "null");
+        if (old && isRecord(old.state)) list.push({...old,reason:"Önceki uygulamadan • " + (old.side === "drive" ? "Drive" : "Cihaz")});
+      } catch {}
+      return list;
+    }
+
+    function createLocalBackup() {
+      try {
+        needStorage();
+        keepBackup(JSON.parse(committed),"Elle oluşturuldu");
+        renderBackupStatus();
+        showToast("Bu tarayıcıya yedeklendi.");
+      } catch (err) { showToast("Yedek alınamadı. " + storageMessage(err)); }
+    }
+
+    function renderBackupStatus() {
+      const info = document.getElementById("backup-status");
+      const listBtn = document.getElementById("backup-list-btn");
+      let archive = false;
+      try {
+        const items = listAllBackups();
+        info.textContent = items.length ? "Son kopya • " + displayTime(items[0].savedAt) : "Henüz yerel yedek yok";
+        listBtn.textContent = "Yerel yedekler" + (items.length ? " ("+items.length+")" : "");
+        archive = localStorage.getItem(RESCUE_KEY) !== null;
+      } catch { info.textContent = "Yerel yedekler okunamadı"; }
+      const panel = document.getElementById("safety-notice");
+      let message = "", buttons = "";
+      if (storageBlocked || sessionStale) {
+        message = sessionStale ? "Başka bir sekmede kayıt değişti. Eski ekranın üzerine yazmasını önlemek için kayıt ve eşitleme durdu. Devam etmek için sayfayı yenile."
+          : "Tarayıcı verileri veya ayarlar okunamadı. Kayıt ve eşitleme durdu. Depolama erişimini kontrol et.";
+        buttons = `<button class="btn btn-secondary btn-sm" onclick="location.reload()">Yenile</button>`;
+      } else if (damagedRaw !== null) {
+        message = "Bu cihazdaki kayıt okunamadı. Ekrandaki boş değerler gerçek bakiyen değil. Kayıt ve eşitleme durdu. Ham dosyayı indirip geçerli bir yedeği seçebilirsin.";
+        buttons = `<button class="btn btn-secondary btn-sm" onclick="downloadDamaged()">Ham kaydı indir</button>
+          <button class="btn btn-secondary btn-sm" onclick="openBackupList()">Yerel yedekler</button>
+          <button class="btn btn-primary btn-sm" onclick="chooseBackup()">Yedek yükle</button>`;
+      } else if (driveCfg.url && (_conflictPending || driveCfg.review || syncWarning)) {
+        message = syncWarning || (_conflictPending ? "Cihaz ve Drive farklı. Sürüm seçene kadar otomatik eşitleme bekleyecek." :
+          "Bu cihazda kayıtlar değiştirildi. Diğer cihazlara göndermeden önce Drive ile karşılaştır. Otomatik eşitleme bekliyor.");
+        buttons = `<button class="btn btn-secondary btn-sm" onclick="manualSyncQuick()">${syncWarning ? "Tekrar dene" : "Sürümleri karşılaştır"}</button>`;
+      }
+      panel.hidden = !message;
+      panel.innerHTML = message ? `<div>${escapeHTML(message)}</div>${buttons}` : "";
+      if (archive && damagedRaw === null) {
+        info.innerHTML += `<br><button class="btn btn-secondary btn-sm" onclick="downloadDamaged()">Korunan ham kaydı indir</button>`;
+      }
+    }
+
+    let visibleBackups = [];
+    function openBackupList() {
+      try { visibleBackups = listAllBackups(); }
+      catch { showToast("Yedek listesi okunamadı. Mevcut kaydı JSON olarak indir."); return; }
+      const rows = visibleBackups.map((b,i) => `
+        <div class="backup-row">
+          <strong>${escapeHTML(b.reason)}</strong>
+          <div class="small muted">${escapeHTML(displayTime(b.savedAt))}</div>
+          <div class="small">${escapeHTML(countSummary(b.state))}</div>
+          <div class="backup-actions">
+            <button class="btn btn-secondary btn-sm" onclick="exportVersion(${i})">JSON indir</button>
+            <button class="btn btn-primary btn-sm" onclick="previewVersion(${i})">İncele ve yükle</button>
+          </div>
+        </div>`).join("");
+      openModal("Yerel yedekler",`<div class="small muted" style="margin-bottom:15px">İlk günlük değişiklikten, silmeden ve veri değişiminden önce kopya alınır. Aynı içerik bir kez saklanır. Bu kopyalar diğer cihazlara taşınmaz.</div>
+        ${rows || '<p>Henüz yedek yok. Ayarlar’dan “Şimdi yedekle” ile başlayabilirsin.</p>'}`);
+    }
+
+    function previewVersion(i) {
+      const item = visibleBackups[i];
+      if (item) previewReplacement(item.state, displayTime(item.savedAt), "Yerel yedek yüklemeden önce");
+    }
+    function exportVersion(i) {
+      const item = visibleBackups[i];
+      if (item) downloadJSON(item.state,"yerel_" + item.savedAt);
+    }
+    function downloadDamaged() {
+      const raw = damagedRaw ?? localStorage.getItem(RESCUE_KEY);
+      if (raw !== null) downloadFile("birikimpro_ham_"+todayISO()+".txt",raw,"text/plain;charset=utf-8");
+    }
+
+    function countSummary(data) {
+      return `${data.assets?.length || 0} varlık · ${data.deposits?.length || 0} mevduat · ${data.budget?.length || 0} bütçe kaydı`;
+    }
+    function recordCounts(d) {
+      return [
+        ["Varlık", d.assets.length],
+        ["Alım, satış, transfer", d.assets.reduce((n,a)=>n+a.lots.length,0)],
+        ["Mevduat", d.deposits.length],
+        ["Mevduat hareketi",d.deposits.reduce((n,a)=>n+(a.movements?.length || 0),0)],
+        ["Bütçe kaydı",d.budget.length], ["Hedef",d.goals.length], ["Poliçe",d.policies.length],
+        ["Prim ödemesi",d.policies.reduce((n,p)=>n+(p.payments?.length || 0),0)],
+        ["Geçmiş",d.history.length]
+      ];
+    }
+
+    function compareTable(other,label) {
+      const current = recordCounts(state), next = recordCounts(other);
+      return `<table class="backup-table">
+        <thead><tr><th>Kayıt</th><th>Bu cihaz</th><th>${escapeHTML(label)}</th></tr></thead>
+        <tbody>${current.map(([key,n],i)=>`<tr class="${next[i][1]!==n ? 'changed':''}">
+          <td>${key}</td><td>${damagedRaw === null ? n : "?"}</td><td>${next[i][1]}</td></tr>`).join("")}</tbody>
+      </table>`;
     }
 
     // Anahtar sırası farkını yok sayan kararlı JSON
@@ -4587,163 +4930,186 @@ function doPost(e) {
       return strip(a) === strip(b);
     }
 
-    function applyRemoteState(data, rev) {
-      saveSyncBackup("cihaz", JSON.parse(JSON.stringify(state)));
-      state = mergeWithDefaults(data);
-      if (!Array.isArray(state.locations) || !state.locations.length) state.locations = [...DEFAULT_LOCATIONS];
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      driveCfg.remoteRev = rev;
-      driveCfg.dirty = false;
-      driveCfg.lastSync = Date.now();
-      saveDriveCfg();
-      renderAll();
-    }
-
-    function openConflictModal(remoteData, remoteRev) {
-      _conflictPending = { data: remoteData, rev: remoteRev };
-      updateSyncBadge("err", "Çakışma — karar bekliyor");
-      const when = t => t ? new Date(t).toLocaleString("tr-TR") : "bilinmiyor";
-      const cnt = d => `${(d.assets || []).length} varlık · ${(d.deposits || []).length} mevduat · ${(d.budget || []).length} bütçe kaydı`;
-      openModal("⚠️ Senkronizasyon Çakışması", `
-        <p class="small" style="margin-top:0;">Bu cihazda Drive'a gönderilmemiş değişiklikler var, ama Drive'daki veri de başka bir cihazdan değişmiş. Hangisi kalsın?</p>
-        <div class="grid-2" style="margin-bottom:12px;">
-          <div class="mini-stat">
-            <div class="lbl">📱 Bu cihaz</div>
-            <div class="xs">Son değişiklik: <strong>${escapeHTML(when(state.updatedAt))}</strong></div>
-            <div class="xs muted">${escapeHTML(cnt(state))}</div>
-          </div>
-          <div class="mini-stat">
-            <div class="lbl">☁️ Drive</div>
-            <div class="xs">Son değişiklik: <strong>${escapeHTML(when(remoteData.updatedAt))}</strong></div>
-            <div class="xs muted">${escapeHTML(cnt(remoteData))}</div>
-          </div>
+    function openConflictModal(data,rev,empty = false) {
+      clearTimeout(autoSyncTimer);
+      _conflictPending = {data,rev,empty,seq:_editSeq};
+      syncWarning = "";
+      renderSettingsUI();
+      const localDate = savedRaw === null ? "Yeni cihaz" : displayTime(state.updatedAt);
+      const otherDate = empty ? "Boş" : displayTime(data.updatedAt);
+      const description = empty
+        ? "Drive’da kayıt yok. İlk kopyayı yalnızca onay verirsen göndereceğiz."
+        : "İki sürüm farklı. Kayıtlar birleştirilmez. Değiştirilecek sürüm bu tarayıcıda yedeklenir.";
+      openModal(empty ? "Drive’a ilk kopyayı gönder" : "Hangi sürüm kalsın?",`
+        <div class="small">${description}</div>
+        <div class="small muted" style="margin:8px 0">Bu cihaz • ${escapeHTML(localDate)}<br>Drive • ${escapeHTML(otherDate)}</div>
+        ${compareTable(data,"Drive")}${differenceDetails(data,"Drive")}
+        <div class="backup-actions" style="margin-top:12px">
+          <button class="btn btn-secondary btn-sm" onclick="exportJSON()">Cihazı indir</button>
+          ${empty ? "" : '<button class="btn btn-secondary btn-sm" onclick="downloadCloudCopy()">Drive’ı indir</button>'}
         </div>
-        <button class="btn btn-blue btn-block" style="margin-bottom:8px;" onclick="resolveConflictUseRemote()">☁️ Drive'dakini Al (bu cihazdaki yedeklenir)</button>
-        <button class="btn btn-green btn-block" style="margin-bottom:8px;" onclick="resolveConflictUseLocal()">📱 Bu Cihazdakini Drive'a Yaz (Drive'daki yedeklenir)</button>
-        <button class="btn btn-secondary btn-block" onclick="closeModal()">Şimdilik Karar Verme</button>
-        <div class="xs muted" style="margin-top:8px;">Ezilen tarafın kopyası saklanır: Ayarlar &gt; "Senkron Öncesi Yedeği Geri Yükle". Karar verene kadar otomatik gönderim durur.</div>
+        ${empty ? "" : '<button class="btn btn-blue btn-block" style="margin-top:8px" onclick="resolveConflict(\'remote\')">Drive’dakini bu cihaza al</button>'}
+        <button class="btn btn-primary btn-block" style="margin-top:8px" onclick="resolveConflict('local')">Bu cihazdakini Drive’a gönder</button>
+        <button class="btn btn-secondary btn-block" style="margin-top:8px" onclick="closeModal()">Şimdilik beklet</button>
       `);
     }
 
-    function resolveConflictUseRemote() {
-      const c = _conflictPending;
-      _conflictPending = null;
+    function downloadCloudCopy() {
+      if (_conflictPending && !_conflictPending.empty) downloadJSON(_conflictPending.data,"drive");
+    }
+
+    function resolveConflict(choice) {
+      if (!_conflictPending || _syncBusy) return;
       closeModal();
-      if (!c) return;
-      applyRemoteState(c.data, c.rev);
-      updateSyncBadge("ok");
-      showToast("Drive'daki veri alındı. Önceki hali yedekte.");
+      return syncDrive(choice);
     }
 
-    async function resolveConflictUseLocal() {
-      const c = _conflictPending;
+    function markSynced(rev,dirty = false) {
+      driveCfg = {...driveCfg, remoteRev:rev,dirty,review:false,lastSync:Date.now()};
+      if (!saveDriveCfg()) throw new Error("Eşitleme bilgisi kaydedilemedi. Yeniden karşılaştır.");
       _conflictPending = null;
-      closeModal();
-      if (c) saveSyncBackup("drive", c.data);
-      await pushToDrive(true, true);
+      syncWarning = "";
+      renderSettingsUI();
     }
 
-    async function pushToDrive(notify = true, force = false) {
-      if (!requireDriveSetup(notify)) return;
-      if (_conflictPending && !force) {
-        if (notify) openConflictModal(_conflictPending.data, _conflictPending.rev);
-        else updateSyncBadge("err", "Çakışma — karar bekliyor");
-        return;
-      }
-      if (_syncBusy) { if (driveCfg.autoSync) scheduleAutoSync(); return; }
-      _syncBusy = true;
-      updateSyncBadge("busy", "Gönderiliyor...");
-      const seqAtSend = _editSeq;
-      const params = { base: driveCfg.remoteRev == null ? "none" : driveCfg.remoteRev };
-      if (force) params.force = "1";
-      try {
-        const res = await fetch(driveRequestUrl(params), {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(state)
-        });
-        const json = checkDriveResponse(await res.json());
-        if (json.conflict) {
-          _syncBusy = false;
-          // Drive başka cihazdan değişmiş: güncel halini çekip kullanıcıya sor
-          await pullFromDrive(true);
-          return;
-        }
-        if (json.rev === undefined) throw new Error("Apps Script kodu eski sürüm — Kurulum Kodu'ndan güncelle");
-        driveCfg.remoteRev = json.rev;
-        driveCfg.dirty = _editSeq !== seqAtSend; // gönderim sırasında yeni değişiklik olduysa tekrar gönderilecek
-        driveCfg.lastSync = Date.now();
-        saveDriveCfg();
-        renderSettingsUI();
-        if (notify) showToast("Veriler Google Drive'a kaydedildi!");
-        if (driveCfg.dirty && driveCfg.autoSync) scheduleAutoSync();
-      } catch (e) {
-        updateSyncBadge("err", "Gönderme Hatası");
-        if (notify) showToast("Drive'a gönderilemedi: " + e.message);
-      } finally {
-        _syncBusy = false;
-      }
+    function applyRemoteState(data,rev) {
+      const next = {...data,theme:state.theme,privacy:state.privacy,baseCurrency:state.baseCurrency};
+      commitPortfolio(next,{...driveCfg,remoteRev:rev,dirty:false,review:false,lastSync:Date.now()},"Drive’dan almadan önce");
+      _conflictPending = null;
+      syncWarning = "";
+      renderSettingsUI();
     }
 
-    async function pullFromDrive(notify = true) {
-      if (!requireDriveSetup(notify)) return;
-      if (_syncBusy) return;
-      _syncBusy = true;
-      updateSyncBadge("busy", "Çekiliyor...");
-      const seqAtStart = _editSeq;
-      let pushAfter = false;
-      try {
-        const res = await fetch(driveRequestUrl(), { method: "GET" });
-        const json = checkDriveResponse(await res.json());
-        if (json.rev === undefined) throw new Error("Apps Script kodu eski sürüm — Kurulum Kodu'ndan güncelle");
-        const localChanged = driveCfg.dirty || _editSeq !== seqAtStart;
+    async function readDriveVersion() {
+      const res = await fetch(driveRequestUrl(),{method:"GET",cache:"no-store"});
+      const json = checkDriveResponse(await res.json());
+      if (!Number.isSafeInteger(json.rev) || json.rev < 0) throw new Error("Drive sürümü doğrulanamadı. Kurulum kodunu kontrol et.");
+      const empty = isRecord(json.data) && Object.keys(json.data).length === 0 && json.rev === 0;
+      const data = empty ? getEmptyState() : mergeWithDefaults(validatePortfolio(json.data));
+      return {data,rev:json.rev,empty,locked:json.locked === true};
+    }
 
-        if (!json.data || !json.data.assets) {
-          // Drive boş: bu cihazdaki veri gönderilebilir
-          driveCfg.remoteRev = json.rev;
-          saveDriveCfg();
-          pushAfter = true;
-          if (notify) showToast("Drive dosyası boş, bu cihazdaki veri gönderiliyor.");
-        } else if (driveCfg.remoteRev != null && json.rev === driveCfg.remoteRev) {
-          // Drive, bu cihazın son gördüğünden beri değişmemiş
-          if (localChanged) pushAfter = true;
-          else if (notify) showToast("Veriler zaten güncel.");
-          updateSyncBadge("ok");
-        } else if (localChanged && sameSyncContent(state, json.data)) {
-          // Sürüm bilgisi farklı ama içerik aynı: çakışma yok, sadece eşitlendi olarak işaretle
-          driveCfg.remoteRev = json.rev;
-          driveCfg.dirty = _editSeq !== seqAtStart;
-          driveCfg.lastSync = Date.now();
-          saveDriveCfg();
-          renderSettingsUI();
-          updateSyncBadge("ok");
-          if (notify) showToast("Veriler zaten güncel.");
-          if (driveCfg.dirty) pushAfter = true;
-        } else if (localChanged) {
-          // İki taraf da gerçekten farklı: asla sessizce ezme, kullanıcıya sor
-          openConflictModal(json.data, json.rev);
-        } else {
-          applyRemoteState(json.data, json.rev);
-          updateSyncBadge("ok");
-          if (notify) showToast("Güncel veriler Drive'dan çekildi!");
-        }
-      } catch (e) {
-        updateSyncBadge("err", "Çekme Hatası");
-        if (notify) showToast("Drive'dan çekilemedi: " + e.message);
-      } finally {
-        _syncBusy = false;
-      }
-      if (pushAfter) await pushToDrive(notify);
+    function identicalVersion(a,b) {
+      return a.rev === b.rev && a.empty === b.empty && (a.empty || sameSyncContent(a.data,b.data));
     }
 
     function manualSyncQuick() {
       if (!driveCfg.url) {
         switchTab("settings");
-        showToast("Ayarlar'dan Google Drive linkini bağlayabilirsin.");
+        showToast("Ayarlar’dan Google Drive bağlantısını kurabilirsin.");
         return;
       }
-      // Önce çek (çakışmayı yakalar), değişiklik varsa ardından gönderir
-      pullFromDrive(true);
+      return syncDrive("compare");
+    }
+
+    async function syncDrive(mode) {
+      const automatic = mode === "auto";
+      const decision = mode === "local" || mode === "remote";
+      const pending = _conflictPending;
+      if (automatic && (!driveCfg.autoSync || driveCfg.review || pending)) return;
+      if (!requireDriveSetup(!automatic) || !checkSession() || !canWrite()) return;
+      if (_syncBusy) {
+        if (!automatic) showToast("Eşitleme sürüyor.");
+        else if (driveCfg.dirty) scheduleAutoSync();
+        return;
+      }
+      if (decision && !pending) return;
+      clearTimeout(autoSyncTimer);
+      syncWhenClosed = false;
+      const seqAtStart = _editSeq;
+      _syncBusy = true;
+      updateSyncBadge("busy","Karşılaştırılıyor…");
+      try {
+        const remote = await readDriveVersion();
+        const {data,rev,empty} = remote;
+        needStorage();
+        if (automatic && !driveCfg.autoSync) { renderSettingsUI(); return; }
+        if (_editSeq !== seqAtStart || document.getElementById("modal-backdrop").classList.contains("open")) {
+          syncWhenClosed = driveCfg.autoSync && document.getElementById("modal-backdrop").classList.contains("open");
+          syncWarning = "Ekranda işlem var. Kaydını tamamlayınca yeniden eşitle.";
+          renderSettingsUI();
+          if (_editSeq !== seqAtStart && driveCfg.autoSync && !syncWhenClosed) scheduleAutoSync();
+          return;
+        }
+        if (decision && (pending.seq !== _editSeq || !identicalVersion(pending,remote))) {
+          openConflictModal(data,rev,empty);
+          showToast("Seçimden sonra sürüm değişti. Yeniden karşılaştır.");
+          return;
+        }
+        if (!empty && sameSyncContent(state,data)) {
+          markSynced(rev);
+          if (!automatic) showToast("Cihaz ve Drive aynı.");
+          return;
+        }
+
+        const localChanged = driveCfg.dirty || driveCfg.review;
+        const hasBase = driveCfg.remoteRev != null;
+        const sameBase = hasBase && rev === driveCfg.remoteRev;
+        const hasLocal = savedRaw !== null;
+        if (empty && !hasLocal) {
+          updateSyncBadge("idle","Drive boş");
+          if (!automatic) showToast("İki tarafta da kayıt yok.");
+          return;
+        }
+        // Drive’dan Çek hiçbir koşulda yazma işlemi başlatmaz.
+        const send = mode === "local" || (!pending && !driveCfg.review && !empty && mode !== "read"
+          && sameBase && driveCfg.dirty && hasLocal);
+        const receive = mode === "remote" || (!pending && !empty && mode !== "send" && !localChanged
+          && (!hasLocal || (hasBase && rev > driveCfg.remoteRev
+            && recordCounts(data).slice(0,-1).some(([,count])=>count>0))));
+        if (!send && !receive) {
+          openConflictModal(data,rev,empty);
+          return;
+        }
+        if (receive) {
+          // Eski Apps Script sunucusunda dosya ve sürüm aynı kilit altında okunmuyordu.
+          if (!remote.locked && !identicalVersion(remote,await readDriveVersion())) {
+            throw new Error("Drive okuma sırasında değişti. Yeniden karşılaştır.");
+          }
+          needStorage();
+          syncWhenClosed = driveCfg.autoSync && document.getElementById("modal-backdrop").classList.contains("open");
+          if (_editSeq !== seqAtStart || syncWhenClosed || document.getElementById("modal-backdrop").classList.contains("open")
+              || (automatic && !driveCfg.autoSync)) throw new Error("Ekran değişti. Güncel kayıtları yeniden karşılaştır.");
+          applyRemoteState(data,rev);
+          if (!automatic) showToast("Drive’daki sürüm alındı.");
+          return;
+        }
+
+        if (!hasLocal) throw new Error("Gönderilecek yerel kayıt yok.");
+        validatePortfolio(JSON.parse(committed));
+        if (mode === "local" && !empty) keepBackup(data,"Drive’a yazmadan önce");
+        needStorage();
+        updateSyncBadge("busy","Gönderiliyor…");
+        const sent = committed;
+        // Kullanıcının gördüğü sürümden sonra yapılan bir değişiklik sunucuda da reddedilir.
+        const response = await fetch(driveRequestUrl({base:rev}),{
+          method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:sent
+        });
+        const result = checkDriveResponse(await response.json());
+        needStorage();
+        if (result.conflict) {
+          const newer = await readDriveVersion();
+          needStorage();
+          if (document.getElementById("modal-backdrop").classList.contains("open")) {
+            syncWhenClosed = driveCfg.autoSync;
+            throw new Error("Drive’da yeni değişiklik var. İşlemini tamamlayıp yeniden karşılaştır.");
+          }
+          openConflictModal(newer.data,newer.rev,newer.empty);
+          return;
+        }
+        if (!Number.isSafeInteger(result.rev) || result.rev <= rev) throw new Error("Gönderim doğrulanamadı. Yeniden karşılaştır.");
+        const again = _editSeq !== seqAtStart;
+        markSynced(result.rev,again);
+        if (again && driveCfg.autoSync) scheduleAutoSync();
+        if (!automatic) showToast(again ? "Önceki kayıt gönderildi. Yeni değişiklik bekliyor." : "Drive güncellendi.");
+      } catch (err) {
+        syncWarning = "Eşitleme tamamlanamadı. " + storageMessage(err);
+        renderSettingsUI();
+        updateSyncBadge("err","Eşitlenmedi");
+        if (!automatic) showToast(syncWarning);
+      } finally {
+        _syncBusy = false;
+      }
     }
 
     // =========================================================================
@@ -4755,31 +5121,102 @@ function doPost(e) {
       a.href = URL.createObjectURL(blob);
       a.download = filename;
       a.click();
-      URL.revokeObjectURL(a.href);
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    }
+
+    function downloadJSON(data,label) {
+      const clock = new Date().toTimeString().slice(0,8).replace(/:/g,"");
+      downloadFile(`birikimpro_${label}_${todayISO()}_${clock}.json`,JSON.stringify(data,null,2),"application/json");
+      showToast("JSON indirmesi başlatıldı. Dosyayı özel bir yerde sakla.");
     }
 
     function exportJSON() {
-      downloadFile(`birikimpro_yedek_${todayISO()}.json`, JSON.stringify(state, null, 2), "application/json");
-      showToast("JSON yedeği indirildi.");
+      if (damagedRaw !== null) { downloadDamaged(); return; }
+      if (storageBlocked && !savedRaw) { showToast("Cihazdaki kayıt okunamadı."); return; }
+      downloadJSON(JSON.parse(committed),"yedek");
     }
+    function chooseBackup() { document.getElementById("import-json-file").click(); }
 
-    function importJSON(e) {
+    async function importJSON(e) {
       const file = e.target.files[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const parsed = JSON.parse(reader.result);
-          if (!parsed.assets) throw new Error("Geçersiz dosya");
-          state = mergeWithDefaults(parsed);
-          saveState();
-          showToast("Yedek başarıyla yüklendi!");
-        } catch (err) {
-          showToast("Geçersiz JSON yedek dosyası.");
-        }
-      };
-      reader.readAsText(file);
       e.target.value = "";
+      try {
+        const text = await file.text();
+        previewReplacement(JSON.parse(text.replace(/^\uFEFF/,"")),file.name,"JSON yüklemeden önce");
+      } catch {
+        showToast("JSON dosyası okunamadı. Mevcut veriler değişmedi.");
+      }
+    }
+
+    function previewReplacement(raw,source,reason,action="Yükle",title="Yedeği incele") {
+      if (_syncBusy) { showToast("Eşitleme bitince tekrar dene."); return; }
+      if (storageBlocked || sessionStale) { showToast("Kayıt durdu. Üstteki uyarıyı kontrol et."); return; }
+      try {
+        const data = mergeWithDefaults(validatePortfolio(raw));
+        const before = _editSeq;
+        const recovery = damagedRaw !== null;
+        if (recovery && action !== "Yükle") throw new Error("Önce geçerli bir yedek yükle.");
+        const text = recovery ? "Okunamayan kayıt bu tarayıcıda ayrıca saklanacak." :
+          savedRaw === null ? "Seçtiğin kayıtlar bu tarayıcıya yüklenecek." :
+          "Bu cihazdaki kayıtlar değişecek. Önceki hâlini yerel yedeklerden geri alabilirsin.";
+        _confirmCallback = () => {
+          if (before !== _editSeq || _syncBusy) { closeModal(); showToast("Veriler değişti. Yeniden karşılaştır."); return; }
+          try {
+            clearTimeout(autoSyncTimer);
+            const candidate = {...data,updatedAt:Date.now(),theme:state.theme,privacy:state.privacy,baseCurrency:state.baseCurrency};
+            commitPortfolio(candidate, {...driveCfg,dirty:true,review:true},reason,recovery);
+            _conflictPending = null;
+            syncWarning = "";
+            closeModal();
+            renderSettingsUI();
+            showToast(driveCfg.url ? "Bu cihaz güncellendi. Drive’a henüz gönderilmedi." : "Bu cihazdaki kayıtlar güncellendi.");
+          } catch (err) {
+            closeModal();
+            showToast("Uygulanmadı. " + storageMessage(err));
+          }
+        };
+        openModal(title,`<div class="backup-source small muted">${escapeHTML(source)}</div>
+          ${compareTable(data,"Seçilen")}${differenceDetails(data,"Seçilen")}
+          <div class="backup-warn">${text}${driveCfg.url ? " Onay verene kadar Drive’a gönderilmez." : ""}</div>
+          <div class="backup-actions">
+            <button class="btn btn-secondary" onclick="runConfirmCancel()">Vazgeç</button>
+            <button class="btn ${action === 'Sıfırla' ? 'btn-red':'btn-primary'}" onclick="runConfirmAction()">${action}</button>
+          </div>`);
+      } catch (err) { showToast("Yedek yüklenmedi. " + storageMessage(err)); }
+    }
+    function resetDemoData() {
+      previewReplacement(getDefaultState(),"BirikimPro örnek portföyü","Örnek veriden önce","Örneği yükle","Örnek veriyi yükle");
+    }
+    function clearAllData() {
+      previewReplacement({...getEmptyState(),locations:getLocations()},"Konum listesi ve yerel yedekler korunur.",
+        "Sıfırlamadan önce","Sıfırla","Kayıtları sıfırla");
+    }
+
+    function differenceDetails(other,label) {
+      if (damagedRaw !== null) return "";
+      const changes = [];
+      for (const [key,type] of [["assets","Varlık"],["deposits","Mevduat"],["budget","Bütçe"],["goals","Hedef"],["policies","Poliçe"]]) {
+        const a = new Map(state[key].map(item=>[item.id,item]));
+        const b = new Map(other[key].map(item=>[item.id,item]));
+        for (const id of new Set([...a.keys(),...b.keys()])) {
+          const here = a.get(id), there = b.get(id);
+          if (here && there && stableStringify(here) === stableStringify(there)) continue;
+          const row = here || there;
+          const name = state.privacy ? "••••" : (row.symbol || row.name || row.title || [row.date,row.category].join(" "));
+          const side = !here ? "Yalnız " + label.toLocaleLowerCase("tr-TR") + " tarafında" : !there ? "Yalnız bu cihazda" : "İçerik farklı";
+          changes.push([type,name,side]);
+        }
+      }
+      for (const [key,type] of [["rates","Kurlar"],["history","Portföy geçmişi"],["budgetLimits","Bütçe limitleri"],
+          ["budgetCategories","Bütçe kategorileri"],["locations","Konumlar"],["includePoliciesInTotal","Poliçelerin toplama katılması"]]) {
+        if (stableStringify(state[key]) !== stableStringify(other[key])) changes.push([type,"","İçerik farklı"]);
+      }
+      if (!changes.length) return "";
+      return `<details class="small" style="margin:10px 0;overflow-wrap:anywhere">
+        <summary style="color:var(--accent);cursor:pointer;font-weight:700">Farkları göster (${changes.length})</summary>
+        ${changes.map(([kind,name,side])=>`<div style="padding:6px 0;border-bottom:1px solid var(--border)">${kind} ${escapeHTML(name)}<div class="muted">${escapeHTML(side)}</div></div>`).join("")}
+      </details>`;
     }
 
     function exportSummaryCSV() {
@@ -4807,36 +5244,6 @@ function doPost(e) {
       showToast("Hareket geçmişi CSV indirildi.");
     }
 
-    function resetDemoData() {
-      askDeleteConfirm(
-        "Mevcut verilerin üzerine örnek veriler yüklensin mi?",
-        "Şu anki varlık, mevduat, bütçe ve geçmiş kayıtların örnek verilerle değiştirilecek.",
-        () => {
-          state = getDefaultState();
-          saveState();
-          closeModal();
-          showToast("Örnek veriler yüklendi.");
-        }
-      );
-    }
-
-    function clearAllData() {
-      askDeleteConfirm(
-        "Tüm veriler sıfırlansın mı?",
-        "Tüm varlık, mevduat, bütçe, hedef ve portföy geçmişi kayıtların kalıcı olarak silinecek!",
-        () => {
-          state = {
-            ...getDefaultState(),
-            locations: getLocations(),
-            assets: [], deposits: [], budget: [], goals: [], history: []
-          };
-          saveState();
-          closeModal();
-          showToast("Tüm veriler temizlendi.");
-        }
-      );
-    }
-
     function escapeHTML(str) {
       return String(str || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     }
@@ -4858,9 +5265,22 @@ function doPost(e) {
     // INIT
     // =========================================================================
     renderAll();
-    if (driveCfg.autoSync && driveCfg.url) {
-      pullFromDrive(false);
+    if (driveCfg.autoSync && driveCfg.url && !driveCfg.review && canWrite()) syncDrive("auto");
+    window.addEventListener("storage", ev => {
+      if (ev.key === null || [STORAGE_KEY, DRIVE_CFG_KEY].includes(ev.key)) checkSession();
+    });
+    function resumeSync() {
+      if (!_syncBusy && driveCfg.autoSync && driveCfg.url && !driveCfg.review && !_conflictPending && canWrite()) {
+        if (document.getElementById("modal-backdrop").classList.contains("open")) syncWhenClosed = true;
+        else syncDrive("auto");
+      }
     }
+    window.addEventListener("online", resumeSync);
+    let pausedAt = null;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) pausedAt = Date.now();
+      else if (pausedAt !== null && Date.now() - pausedAt >= 30000) resumeSync();
+    });
   </script>
 </body>
 </html>
