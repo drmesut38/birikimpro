@@ -571,6 +571,9 @@
         <div id="hero-realized-row" class="small muted" style="margin-top:4px; display:none;">
           Satışlardan gerçekleşen K/Z: <strong id="hero-realized" class="num">₺0,00</strong>
         </div>
+        <div id="hero-policy-row" class="small muted" style="margin-top:4px; display:none;">
+          + Vade bekleyen: <strong id="hero-policy-pending" class="num" style="color:var(--text);">₺0,00</strong> · Poliçeler dahil: <strong id="hero-policy-grand" class="num" style="color:var(--accent);">₺0,00</strong>
+        </div>
       </section>
 
       <!-- Live Rates Strip -->
@@ -657,6 +660,7 @@
       </div>
 
       <div id="assets-accordion-list"></div>
+      <div id="policies-accordion-section" style="margin-top:6px;"></div>
     </main>
 
     <!-- PAGE: DEPOSITS -->
@@ -1080,6 +1084,8 @@
         goals: [
           { id: "g1", title: "3 Milyon ₺ Portföy", target: 3000000, current: 0, linkedToPortfolio: true }
         ],
+        policies: [],
+        includePoliciesInTotal: false,
         budgetCategories: {
           income: [...BUDGET_CATEGORIES.income],
           expense: [...BUDGET_CATEGORIES.expense]
@@ -1099,7 +1105,7 @@
     let driveCfg = loadDriveCfg();
     let activeTab = "home";
     let activeLocationFilter = "ALL";
-    let collapsedGroups = { hisse: true, emtia: true, doviz: true, kripto: true, fon: true };
+    let collapsedGroups = { hisse: true, emtia: true, doviz: true, kripto: true, fon: true, policies: true };
     let autoSyncTimer = null;
 
     // Kayıtlı/yüklenen veriyi açarken eksik bölümler için kullanılacak BOŞ varsayılanlar.
@@ -1108,6 +1114,7 @@
       return {
         ...getDefaultState(),
         assets: [], deposits: [], budget: [], goals: [], history: [],
+        policies: [], includePoliciesInTotal: false,
         budgetLimits: {}
       };
     }
@@ -1118,9 +1125,10 @@
       const defaultRates = { ...base.rates }; // Object.assign base'i değiştireceği için önce kopyala
       const src = (data && typeof data === "object") ? data : {};
       const merged = Object.assign(base, src);
-      ["assets", "deposits", "budget", "goals", "history"].forEach(k => {
+      ["assets", "deposits", "budget", "goals", "history", "policies"].forEach(k => {
         if (!Array.isArray(merged[k])) merged[k] = [];
       });
+      merged.includePoliciesInTotal = !!merged.includePoliciesInTotal;
       merged.rates = Object.assign(defaultRates, (src.rates && typeof src.rates === "object") ? src.rates : {});
       if (!Array.isArray(merged.locations) || !merged.locations.length) merged.locations = [...DEFAULT_LOCATIONS];
       if (!merged.budgetLimits || typeof merged.budgetLimits !== "object") merged.budgetLimits = {};
@@ -1424,15 +1432,54 @@
         byLocation[bankLoc] = (byLocation[bankLoc] || 0) + ds.currentValue;
       }
 
-      const totalValue = assetsValue + depositsValue;
-      const totalCost = assetsCost + depositsPrincipal;
+      let policiesValue = 0, policiesCost = 0, policiesCount = 0;
+      for (const pol of (state.policies || [])) {
+        const ps = computePolicyStats(pol);
+        policiesValue += ps.valueTRY;
+        policiesCost += ps.paidTRY;
+        policiesCount++;
+      }
+
+      const incPol = !!state.includePoliciesInTotal;
+      const baseTotalValue = assetsValue + depositsValue;
+      const baseTotalCost = assetsCost + depositsPrincipal;
+      const totalValue = baseTotalValue + (incPol ? policiesValue : 0);
+      const totalCost = baseTotalCost + (incPol ? policiesCost : 0);
       const totalPnl = totalValue - totalCost;
       const totalPnlPct = totalCost > 0 ? (totalPnl / totalCost) * 100 : 0;
 
       return {
         totalValue, totalCost, totalPnl, totalPnlPct, realizedPnl,
+        baseTotalValue, baseTotalCost,
+        policiesValue, policiesCost, policiesCount,
+        grandTotalWithPolicies: baseTotalValue + policiesValue,
         assetsValue, assetsCost, byCat, byLocation,
         depositsValue, depositsPrincipal, depositsExpectedNet, depositsAccruedNet
+      };
+    }
+
+    function computePolicyStats(pol) {
+      const currency = (pol.currency || "USD").toUpperCase();
+      const rate = currency === "USD" ? (Number(state.rates.usd) || 0)
+        : (currency === "EUR" ? (Number(state.rates.eur) || 0)
+        : (currency === "GOLD" ? (Number(state.rates.gram) || 0) : 1));
+      const payments = (pol.payments || []).slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+      let paidOrig = 0, paidTRY = 0;
+      for (const p of payments) {
+        paidOrig += Number(p.amountOrig) || 0;
+        paidTRY += Number(p.amountTRY) || 0;
+      }
+      const expectedOrig = Number(pol.expectedAmount) || 0;
+      const activeOrig = expectedOrig > 0 ? expectedOrig : paidOrig;
+      const valueTRY = activeOrig * rate;
+      const pnlTRY = valueTRY - paidTRY;
+      const pnlPct = paidTRY > 0 ? (pnlTRY / paidTRY) * 100 : 0;
+      const today = todayISO();
+      const isMatured = !!(pol.maturityDate && pol.maturityDate <= today);
+      const daysLeft = pol.maturityDate ? Math.max(0, daysBetween(today, pol.maturityDate)) : null;
+      return {
+        currency, rate, paidOrig, paidTRY, expectedOrig, activeOrig,
+        valueTRY, pnlTRY, pnlPct, isMatured, daysLeft, paymentCount: payments.length
       };
     }
 
@@ -1589,6 +1636,19 @@
       const realEl = document.getElementById("hero-realized");
       realEl.className = "num " + (summary.realizedPnl >= 0 ? "pos" : "neg");
       realEl.textContent = `${fmtSigned(summary.realizedPnl)}`;
+
+      const polRow = document.getElementById("hero-policy-row");
+      if (polRow) {
+        if (summary.policiesCount > 0 && !state.includePoliciesInTotal) {
+          polRow.style.display = "block";
+          polRow.innerHTML = `+ Vade bekleyen: <strong class="num" style="color:var(--text);">${fmtMoney(summary.policiesValue)}</strong> · Poliçeler dahil: <strong class="num" style="color:var(--accent);">${fmtMoney(summary.grandTotalWithPolicies)}</strong>`;
+        } else if (summary.policiesCount > 0 && state.includePoliciesInTotal) {
+          polRow.style.display = "block";
+          polRow.innerHTML = `🛡️ Vade bekleyen poliçeler toplama dahil (<strong class="num" style="color:var(--accent);">${fmtMoney(summary.policiesValue)}</strong>) · Hariç: <strong class="num" style="color:var(--text);">${fmtMoney(summary.baseTotalValue)}</strong>`;
+        } else {
+          polRow.style.display = "none";
+        }
+      }
 
       const r = state.rates;
       document.getElementById("rates-strip").innerHTML = `
@@ -1979,6 +2039,93 @@
       }
 
       container.innerHTML = html || `<div class="card"><div class="small muted" style="text-align:center;">Gösterilecek varlık bulunamadı. Alt ortadaki <strong>+</strong> butonuyla yeni varlık ekleyebilirsin.</div></div>`;
+      renderPoliciesSection(summary);
+    }
+
+    function fmtPolicyOrig(val, ccy) {
+      if (state.privacy) return "••••";
+      const n = Number(val) || 0;
+      if (ccy === "USD") return "$" + fmtNum(n, 2);
+      if (ccy === "EUR") return "€" + fmtNum(n, 2);
+      if (ccy === "GOLD") return fmtNum(n, 2) + " gr";
+      return "₺" + fmtNum(n, 2);
+    }
+
+    function toggleIncludePolicies(checked) {
+      state.includePoliciesInTotal = !!checked;
+      saveState();
+      showToast(checked ? "Poliçeler toplam bakiyeye dahil edildi." : "Poliçeler toplam bakiyeden çıkarıldı.");
+    }
+
+    function renderPoliciesSection(summary) {
+      const el = document.getElementById("policies-accordion-section");
+      if (!el) return;
+      const list = state.policies || [];
+      const isCol = !!collapsedGroups.policies;
+      const totalPolTRY = summary ? summary.policiesValue : list.reduce((s, p) => s + computePolicyStats(p).valueTRY, 0);
+
+      el.innerHTML = `
+        <div class="acc-group">
+          <div class="acc-head" onclick="toggleGroup('policies')">
+            <div class="flex-gap">
+              <span>🛡️</span>
+              <strong>Vadeli Poliçeler</strong>
+              <span class="xs muted">(${list.length})</span>
+            </div>
+            <div class="flex-gap">
+              <div style="text-align:right;">
+                <div class="num" style="font-weight:800; font-size:13px;">${fmtMoney(totalPolTRY, true)}</div>
+                <div class="xs muted">${state.includePoliciesInTotal ? "Toplama dahil" : "Vade bekliyor"}</div>
+              </div>
+              <span class="muted">${isCol ? "▸" : "▾"}</span>
+            </div>
+          </div>
+          <div class="acc-body ${isCol ? "collapsed" : ""}">
+            <div class="card" style="padding:11px; margin-bottom:2px;">
+              <div class="flex-between" style="gap:8px;">
+                <div>
+                  <div style="font-weight:700; font-size:12.5px;">Toplam Bakiyeye Dahil Et</div>
+                  <div class="xs muted">Açıldığında poliçeler ana toplam ve hedeflere eklenir</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" ${state.includePoliciesInTotal ? "checked" : ""} onchange="toggleIncludePolicies(this.checked)" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <button class="btn btn-primary btn-sm btn-block" style="margin-top:9px;" onclick="openPolicyModal()">+ Yeni Poliçe Ekle</button>
+            </div>
+            ${list.length ? list.map(pol => {
+              const ps = computePolicyStats(pol);
+              const matBadge = ps.isMatured
+                ? `<span class="badge pos">✅ Vadesi Geldi</span>`
+                : (pol.maturityDate ? `<span class="badge accent">⏳ ${pol.maturityDate} (${ps.daysLeft} gün)</span>` : `<span class="badge blue">Vade Bekliyor</span>`);
+              return `
+                <div class="asset-card" onclick="openPolicyDetailModal('${pol.id}')">
+                  <div class="asset-top">
+                    <div class="asset-left">
+                      <div class="asset-ico">🛡️</div>
+                      <div style="min-width:0;">
+                        <div class="asset-sym">${escapeHTML(pol.name)}</div>
+                        <div class="xs muted">${escapeHTML(pol.institution || "Sigorta")} • ${fmtPolicyOrig(ps.activeOrig, ps.currency)}</div>
+                      </div>
+                    </div>
+                    <div class="asset-right">
+                      <div class="asset-val num">${fmtMoney(ps.valueTRY, true)}</div>
+                      <div class="xs num ${ps.pnlTRY >= 0 ? "pos" : "neg"}" style="font-weight:700;">
+                        ${fmtSigned(ps.pnlTRY, true)} (${fmtPct(ps.pnlPct)})
+                      </div>
+                    </div>
+                  </div>
+                  <div class="asset-meta">
+                    <span>Ödenen: <strong class="num" style="color:var(--text);">${fmtMoney(ps.paidTRY, true)}</strong></span>
+                    ${matBadge}
+                  </div>
+                </div>
+              `;
+            }).join("") : `<div class="card small muted" style="text-align:center;">Henüz bekleyen poliçe yok. "+ Yeni Poliçe Ekle" ile Anadolu Hayat vb. USD poliçelerini ekleyebilirsin.</div>`}
+          </div>
+        </div>
+      `;
     }
 
     function renderDeposits(summary) {
@@ -2333,6 +2480,7 @@
           <button class="btn btn-green" onclick="openBudgetModal('income')">💰 Gelir Ekle</button>
           <button class="btn btn-red" onclick="openBudgetModal('expense')">💸 Gider Ekle</button>
         </div>
+        <button class="btn btn-secondary btn-block" style="margin-bottom:8px;" onclick="openPolicyModal()">🛡️ Vadeli Poliçe Ekle</button>
         <button class="btn btn-secondary btn-block" onclick="switchTab('budget'); closeModal();">🎯 Bütçe & Hedefler Ekranına Git</button>
       `);
     }
@@ -3288,6 +3436,305 @@
       askDeleteConfirm(
         `${asset.symbol} varlığı silinsin mi?`,
         "Bu varlık ve tüm alım/satış/transfer hareket geçmişi kalıcı olarak silinecek.",
+        cb
+      );
+    }
+
+    // =========================================================================
+    // POLICIES MODALS (DEFERRED / MATURITY INSURANCE POLICIES)
+    // =========================================================================
+    function openPolicyModal(polId = null) {
+      const p = polId ? (state.policies || []).find(x => x.id === polId) : null;
+      const ccy = p ? (p.currency || "USD") : "USD";
+      openModal(p ? "Poliçeyi Düzenle" : "Yeni Vadeli Poliçe Ekle", `
+        <div class="field">
+          <label>Poliçe Adı</label>
+          <input id="pol-name" class="input" value="${p ? escapeAttr(p.name) : ""}" placeholder="Örn: Anadolu Hayat USD Poliçe 1" />
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Kurum</label>
+            <input id="pol-inst" class="input" value="${p ? escapeAttr(p.institution || "") : "Anadolu Hayat"}" placeholder="Anadolu Hayat" />
+          </div>
+          <div class="field">
+            <label>Para Birimi</label>
+            <select id="pol-ccy">
+              <option value="USD" ${ccy === "USD" ? "selected" : ""}>USD ($)</option>
+              <option value="EUR" ${ccy === "EUR" ? "selected" : ""}>EUR (€)</option>
+              <option value="GOLD" ${ccy === "GOLD" ? "selected" : ""}>Gram Altın (gr)</option>
+              <option value="TRY" ${ccy === "TRY" ? "selected" : ""}>TRY (₺)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Dönüş / Vade Tarihi</label>
+            <input id="pol-mat" type="date" class="input" value="${p && p.maturityDate ? p.maturityDate : "2027-08-01"}" />
+          </div>
+          <div class="field">
+            <label>Vade / Güncel Birikim Tutarı (Döviz)</label>
+            <input id="pol-exp" type="number" step="any" min="0" class="input" value="${p && p.expectedAmount ? p.expectedAmount : ""}" placeholder="Boşsa prim toplamı alınır" />
+          </div>
+        </div>
+        ${!p ? `
+          <div class="preview-box" style="margin-bottom:10px;">
+            <div class="xs muted" style="font-weight:700; margin-bottom:6px;">İLK / TOPLAM PRİM ÖDEMESİ (İSTEĞE BAĞLI)</div>
+            <div class="grid-3">
+              <div class="field" style="margin-bottom:0;"><label>Tarih</label><input id="pol-pdate" type="date" class="input" value="${todayISO()}" /></div>
+              <div class="field" style="margin-bottom:0;"><label>Döviz Tutarı</label><input id="pol-porig" type="number" step="any" min="0" class="input" placeholder="0" /></div>
+              <div class="field" style="margin-bottom:0;"><label>Ödenen TL (₺)</label><input id="pol-ptry" type="number" step="any" min="0" class="input" placeholder="0" /></div>
+            </div>
+          </div>
+        ` : ""}
+        <div class="field"><label>Not</label><input id="pol-note" class="input" value="${p ? escapeAttr(p.note || "") : ""}" placeholder="Poliçe no, açıklama..." /></div>
+        <button class="btn btn-primary btn-block" onclick="submitPolicy('${polId || ""}')">Kaydet</button>
+      `);
+    }
+
+    function submitPolicy(polId) {
+      const name = document.getElementById("pol-name").value.trim();
+      const institution = document.getElementById("pol-inst").value.trim() || "Anadolu Hayat";
+      const currency = document.getElementById("pol-ccy").value || "USD";
+      const maturityDate = document.getElementById("pol-mat").value || "";
+      const expectedAmount = parseFloat(document.getElementById("pol-exp").value) || 0;
+      const note = document.getElementById("pol-note").value.trim();
+
+      if (!name) { showToast("Poliçe adını gir."); return; }
+
+      state.policies = state.policies || [];
+      if (polId) {
+        const idx = state.policies.findIndex(x => x.id === polId);
+        if (idx >= 0) {
+          state.policies[idx] = { ...state.policies[idx], name, institution, currency, maturityDate, expectedAmount, note };
+        }
+        saveState();
+        openPolicyDetailModal(polId);
+        showToast("Poliçe güncellendi.");
+      } else {
+        const payments = [];
+        const pOrig = parseFloat(document.getElementById("pol-porig")?.value) || 0;
+        const pTry = parseFloat(document.getElementById("pol-ptry")?.value) || 0;
+        const pDate = document.getElementById("pol-pdate")?.value || todayISO();
+        if (pOrig > 0 || pTry > 0) {
+          payments.push({ id: uid(), date: pDate, amountOrig: pOrig, amountTRY: pTry, note: "İlk prim" });
+        }
+        const newPol = { id: uid(), name, institution, currency, maturityDate, expectedAmount, note, payments };
+        state.policies.push(newPol);
+        collapsedGroups.policies = false;
+        saveState();
+        openPolicyDetailModal(newPol.id);
+        showToast("Vadeli poliçe eklendi.");
+      }
+    }
+
+    function openPolicyDetailModal(polId) {
+      const pol = (state.policies || []).find(x => x.id === polId);
+      if (!pol) return;
+      const ps = computePolicyStats(pol);
+      const paysSorted = (pol.payments || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+
+      openModal(`🛡️ ${pol.name}`, `
+        <div class="grid-2" style="margin-bottom:10px;">
+          <div class="mini-stat">
+            <div class="lbl">Güncel Değer (${fmtPolicyOrig(ps.activeOrig, ps.currency)})</div>
+            <div class="val num">${fmtMoney(ps.valueTRY, true)}</div>
+          </div>
+          <div class="mini-stat">
+            <div class="lbl">Ödenen Maliyet</div>
+            <div class="val num">${fmtMoney(ps.paidTRY, true)}</div>
+          </div>
+        </div>
+
+        <div class="flex-between small muted" style="margin-bottom:10px;">
+          <span>Kurum: <strong style="color:var(--text);">${escapeHTML(pol.institution || "Sigorta")}</strong></span>
+          <span>Dönüş: <strong style="color:var(--accent);">${pol.maturityDate || "Belirtilmemiş"}${ps.daysLeft !== null ? ` (${ps.daysLeft} gün)` : ""}</strong></span>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:12px;">
+          <button class="btn btn-green btn-sm" onclick="openPolicyPaymentModal('${pol.id}')">+ Prim Ekle</button>
+          <button class="btn btn-blue btn-sm" onclick="openConvertPolicyModal('${pol.id}')">📥 Portföye Aktar</button>
+          <button class="btn btn-secondary btn-sm" onclick="openPolicyModal('${pol.id}')">Düzenle</button>
+        </div>
+
+        <div class="flex-between" style="margin-bottom:8px;">
+          <strong style="font-size:13px;">🧾 Prim Ödemeleri (${paysSorted.length})</strong>
+          <button class="btn btn-red btn-sm" style="padding:4px 8px; font-size:11px;" onclick="deletePolicy('${pol.id}')">Poliçeyi Sil</button>
+        </div>
+
+        <div>
+          ${paysSorted.length ? paysSorted.map(pay => `
+            <div class="tx-row">
+              <div style="min-width:0;">
+                <div style="font-weight:700; font-size:13px;">
+                  ${fmtPolicyOrig(pay.amountOrig, ps.currency)} · <span class="muted">${fmtMoney(pay.amountTRY, true)}</span>
+                </div>
+                <div class="xs muted">${pay.date || ""}${pay.note ? " • " + escapeHTML(pay.note) : ""}</div>
+              </div>
+              <div class="flex-gap" style="flex-shrink:0;">
+                <button class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="openPolicyPaymentModal('${pol.id}', '${pay.id}')">✎</button>
+                <button class="btn btn-red btn-sm" style="padding:4px 8px;" onclick="deletePolicyPayment('${pol.id}', '${pay.id}')">✕</button>
+              </div>
+            </div>
+          `).join("") : `<div class="xs muted">Henüz prim ödemesi girilmemiş. "+ Prim Ekle" ile tarih, döviz ve TL tutarını ekleyebilirsin.</div>`}
+        </div>
+      `);
+    }
+
+    function openPolicyPaymentModal(polId, payId = null) {
+      const pol = (state.policies || []).find(x => x.id === polId);
+      if (!pol) return;
+      const existing = payId ? (pol.payments || []).find(x => x.id === payId) : null;
+      const ccy = pol.currency || "USD";
+
+      openModal(`${pol.name} — ${existing ? "Prim Düzenle" : "Prim Ödemesi Ekle"}`, `
+        <div class="grid-2">
+          <div class="field">
+            <label>Döviz / Birim Tutarı (${GOAL_CURRENCIES[ccy]?.short || ccy})</label>
+            <input id="pp-orig" type="number" step="any" min="0" class="input" value="${existing ? existing.amountOrig : ""}" placeholder="0" oninput="autoFillPolicyTry('${ccy}')" />
+          </div>
+          <div class="field">
+            <label>Ödenen TL Tutarı (₺)</label>
+            <input id="pp-try" type="number" step="any" min="0" class="input" value="${existing ? existing.amountTRY : ""}" placeholder="0" />
+          </div>
+        </div>
+        <div class="field"><label>Ödeme Tarihi</label><input id="pp-date" type="date" class="input" value="${existing ? existing.date : todayISO()}" /></div>
+        <div class="field"><label>Not</label><input id="pp-note" class="input" value="${existing ? escapeAttr(existing.note || "") : ""}" placeholder="Örn: Aylık prim ödemesi" /></div>
+        <button class="btn btn-primary btn-block" onclick="submitPolicyPayment('${pol.id}', '${payId || ""}')">Kaydet</button>
+      `);
+    }
+
+    function autoFillPolicyTry(ccy) {
+      const orig = parseFloat(document.getElementById("pp-orig")?.value) || 0;
+      const tryEl = document.getElementById("pp-try");
+      if (!tryEl || tryEl.dataset.manual === "1") return;
+      const r = ccy === "USD" ? state.rates.usd : (ccy === "EUR" ? state.rates.eur : (ccy === "GOLD" ? state.rates.gram : 1));
+      if (orig > 0 && r > 0) tryEl.value = (orig * r).toFixed(2);
+    }
+
+    function submitPolicyPayment(polId, payId) {
+      const pol = (state.policies || []).find(x => x.id === polId);
+      if (!pol) return;
+      const amountOrig = parseFloat(document.getElementById("pp-orig").value) || 0;
+      const amountTRY = parseFloat(document.getElementById("pp-try").value) || 0;
+      const date = document.getElementById("pp-date").value || todayISO();
+      const note = document.getElementById("pp-note").value.trim();
+
+      if (!(amountOrig > 0) && !(amountTRY > 0)) {
+        showToast("Döviz veya TL tutarını gir.");
+        return;
+      }
+
+      pol.payments = pol.payments || [];
+      if (payId) {
+        const idx = pol.payments.findIndex(x => x.id === payId);
+        if (idx >= 0) pol.payments[idx] = { id: payId, date, amountOrig, amountTRY, note };
+      } else {
+        pol.payments.push({ id: uid(), date, amountOrig, amountTRY, note });
+      }
+      saveState();
+      openPolicyDetailModal(polId);
+      showToast("Prim ödemesi kaydedildi.");
+    }
+
+    function deletePolicyPayment(polId, payId) {
+      const pol = (state.policies || []).find(x => x.id === polId);
+      if (!pol) return;
+      const cb = () => {
+        pol.payments = (pol.payments || []).filter(x => x.id !== payId);
+        saveState();
+        openPolicyDetailModal(polId);
+        showToast("Prim ödemesi silindi.");
+      };
+      cb._onCancel = () => openPolicyDetailModal(polId);
+      askDeleteConfirm("Bu prim ödemesi silinsin mi?", "Ödeme kaydı poliçeden çıkarılacak.", cb);
+    }
+
+    function openConvertPolicyModal(polId) {
+      const pol = (state.policies || []).find(x => x.id === polId);
+      if (!pol) return;
+      const ps = computePolicyStats(pol);
+      const unitCostTRY = ps.activeOrig > 0 && ps.paidTRY > 0 ? (ps.paidTRY / ps.activeOrig) : ps.rate;
+
+      openModal(`📥 ${pol.name} — Portföye Aktar`, `
+        <div class="preview-box" style="margin-bottom:10px;">
+          <div class="small">Bu poliçe normal portföy varlığına dönüştürülür; maliyeti ödenen toplam TL (<strong>${fmtMoney(ps.paidTRY, true)}</strong>) olarak işlenir ve poliçe listesinden kaldırılır.</div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Hedef Sembol</label>
+            <input id="cp-sym" class="input" value="${ps.currency === "GOLD" ? "GRAM ALTIN" : ps.currency}" />
+          </div>
+          <div class="field">
+            <label>Dönen Miktar (${GOAL_CURRENCIES[ps.currency]?.short || ps.currency})</label>
+            <input id="cp-qty" type="number" step="any" class="input" value="${ps.activeOrig}" />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Birim Maliyet (₺)</label>
+            <input id="cp-cost" type="number" step="any" class="input" value="${Number(unitCostTRY.toFixed(4))}" />
+          </div>
+          <div class="field">
+            <label>Dönüş Tarihi</label>
+            <input id="cp-date" type="date" class="input" value="${todayISO()}" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Nerede? (Hedef Hesap / Konum)</label>
+          <input id="cp-loc" class="input" value="${escapeAttr(getLocations()[0] || "Enpara")}" />
+          ${locationChipsHTML("cp-loc")}
+        </div>
+        <button class="btn btn-primary btn-block" onclick="submitConvertPolicy('${pol.id}')">Portföye Aktar ve Poliçeyi Kapat</button>
+      `);
+    }
+
+    function submitConvertPolicy(polId) {
+      const pol = (state.policies || []).find(x => x.id === polId);
+      if (!pol) return;
+      const sym = (document.getElementById("cp-sym").value || "").trim().toUpperCase();
+      const qty = parseFloat(document.getElementById("cp-qty").value) || 0;
+      const unitCost = parseFloat(document.getElementById("cp-cost").value) || 0;
+      const date = document.getElementById("cp-date").value || todayISO();
+      const loc = (document.getElementById("cp-loc").value || "").trim() || "Enpara";
+
+      if (!sym || !(qty > 0)) { showToast("Geçerli sembol ve miktar gir."); return; }
+
+      const cat = sym.includes("ALTIN") ? "emtia" : "doviz";
+      const curPrice = sym === "USD" ? state.rates.usd : (sym === "EUR" ? state.rates.eur : (sym.includes("ALTIN") ? state.rates.gram : unitCost));
+      let existing = state.assets.find(a => a.symbol.toUpperCase() === sym && a.category === cat);
+      const lot = {
+        id: uid(), type: "buy", qty, price: unitCost, date, location: loc,
+        note: `${pol.institution || "Sigorta"} — ${pol.name} vade dönüşü`, createdAt: Date.now()
+      };
+
+      if (existing) {
+        existing.lots.push(lot);
+      } else {
+        state.assets.push({
+          id: uid(), category: cat, symbol: sym, name: sym === "USD" ? "Amerikan Doları (US Dollar)" : sym,
+          currentPrice: curPrice || unitCost, lots: [lot]
+        });
+      }
+
+      state.policies = (state.policies || []).filter(x => x.id !== polId);
+      saveState();
+      closeModal();
+      showToast(`${pol.name} portföye aktarıldı!`);
+    }
+
+    function deletePolicy(polId) {
+      const pol = (state.policies || []).find(x => x.id === polId);
+      if (!pol) return;
+      const cb = () => {
+        state.policies = (state.policies || []).filter(x => x.id !== polId);
+        saveState();
+        closeModal();
+        showToast("Poliçe silindi.");
+      };
+      cb._onCancel = () => openPolicyDetailModal(polId);
+      askDeleteConfirm(
+        `"${pol.name}" poliçesi silinsin mi?`,
+        "Bu poliçe ve içindeki tüm prim ödeme kayıtları kalıcı olarak silinecek.",
         cb
       );
     }
