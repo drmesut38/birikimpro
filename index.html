@@ -552,6 +552,51 @@
     .backup-source { overflow-wrap:anywhere; }
     @media(max-width:360px) { .backup-actions .btn { padding:7px 4px; } }
 
+    .dep-card { overflow-wrap:anywhere; }
+    .dep-head { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:14px; }
+    .dep-head strong { display:block; font-size:16px; line-height:1.25; margin-bottom:3px; }
+    .dep-rate { background:var(--accent-soft); color:var(--accent); border-radius:10px; font-size:16px; font-weight:800; padding:6px 10px; white-space:nowrap; }
+    .dep-card .mini-stat, #deposits-summary-grid .mini-stat { min-width:0; padding:10px; }
+    .dep-card .mini-stat .val, #deposits-summary-grid .mini-stat .val { overflow-wrap:anywhere; font-size:clamp(12px,3.6vw,15px); }
+    .dep-ribbon { background:var(--green-soft); border-radius:12px; padding:11px; margin-top:9px; }
+    .dep-ribbon strong { color:var(--green); font-size:16px; }
+    .dep-ribbon .muted { margin-top:4px; }
+    .dep-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px; font-size:12px; }
+    .dep-actions { display:grid; gap:8px; grid-template-columns:1fr 1fr; margin-top:12px; }
+    .dep-actions .btn, .dep-wide { padding:9px 6px; min-height:39px; font-size:12.5px; }
+    .dep-tools { display:flex; justify-content:flex-end; align-items:center; gap:4px; margin-top:9px; }
+    .dep-link { background:none; border:0; padding:7px; color:var(--muted); font-weight:600; font-size:12px; cursor:pointer; }
+    .dep-link:hover { background:var(--card-2); border-radius:8px; }
+    .dep-link.neg { color:var(--red); }
+    .dep-link.history { color:var(--accent); margin-right:auto; padding-left:0; }
+    .dep-note { color:var(--muted); font-size:12px; line-height:1.5; margin:9px 0; }
+    .dep-period { border:1px solid var(--border); border-radius:14px; padding:12px; margin:9px 0; background:var(--card); }
+    .dep-period.current { border-color:var(--accent); }
+    .dep-period .dep-bar + .dep-bar { margin-top:6px; }
+    .dep-value { font-size:18px; font-weight:800; }
+    .dep-tabs { display:flex; padding:4px; gap:3px; border-radius:12px; background:var(--bg); margin:12px 0; }
+    .dep-tabs button { color:var(--muted); background:none; padding:9px 2px; font-size:12px; border:0; flex:1; font-weight:700; cursor:pointer; border-radius:9px; }
+    .dep-tabs .selected { background:var(--card-2); color:var(--accent); }
+    .dep-list-row { padding:12px 0; border-bottom:1px solid var(--border); font-size:12px; }
+    .dep-list-row summary { cursor:pointer; list-style:none; }
+    .dep-list-row summary::-webkit-details-marker { display:none; }
+    .dep-list-row[open] summary { margin-bottom:10px; }
+    .dep-list-row[open] .dep-bar+.dep-bar { margin-top:4px; }
+    .dep-list-row[open] .dep-chevron { transform:rotate(90deg); }
+    .dep-chevron { display:inline-block; color:var(--accent); margin-right:6px; }
+    .dep-form .input, .dep-form select { min-width:0; font-size:16px; }
+    .dep-form input[type=date] { appearance:none; min-height:43px; }
+    .dep-form .field { min-width:0; }
+    .dep-form .preview-box { border-style:solid; border-color:var(--border); }
+    .dep-form .preview-box .dep-bar + .dep-bar { margin-top:6px; }
+    .dep-form .btn-block { min-height:42px; }
+    .dep-form .chip { padding:6px 10px; }
+    .dep-form .grid-2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .dep-form .muted { font-size:12px; }
+    #deposits-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    [data-theme=light] .dep-ribbon strong, [data-theme=light] .dep-form .pos, [data-theme=light] .dep-card .pos, [data-theme=light] #deposits-summary-grid .pos { color:#097342; }
+    [data-theme=light] .dep-link.history,[data-theme=light] .dep-tabs .selected,[data-theme=light] .dep-rate { color:#805300; }
+
   </style>
 </head>
 <body>
@@ -1185,6 +1230,17 @@
           && (a.name == null || typeof a.name === "string");
       });
       rows(data.deposits,"Mevduat", d => {
+        if (d.type === "term") {
+          check(num(d.termDays) && Number.isInteger(Number(d.termDays)) && d.termDays > 0 &&
+            date(d.startDate) && depDay(d.startDate)+Number(d.termDays)<=depDay("9999-12-31"), "vade süresi");
+        }
+        if (d.rateHistory !== undefined) {
+          const h = d.rateHistory;
+          check(d.type === "daily" && Array.isArray(h) && h.length > 0 && h.every((r,i) =>
+            isRecord(r) && date(r.date) && (i ? r.date > h[i-1].date : r.date === d.startDate)
+            && num(r.rate) && Number(r.rate) >= 0 && num(r.taxRate) && r.taxRate >= 0 && r.taxRate <= 100
+            && num(r.minFreeLimit) && r.minFreeLimit >= 0), "mevduat faiz geçmişi");
+        }
         if (d.movements !== undefined) rows(d.movements,"Mevduat hareketi", m =>
           oneOf(m.type,["deposit","withdraw"]) && num(m.amount) && date(m.date));
         return oneOf(d.type,["daily","term"]) && num(d.principal) && num(d.rate) && date(d.startDate)
@@ -1387,6 +1443,7 @@
           renderAll();
           return true;
         }
+        validateDepositChanges();
         state.updatedAt = Date.now();
         upsertTodayHistorySnapshot();
         if (!reason && savedRaw !== null && !readVersions().some(b => b.day === todayISO() && b.daily)) {
@@ -1540,84 +1597,124 @@
       }
     }
 
+    // Bütün işlemler takvim gününe göre yürür. Yerel saat veya yaz saati farkı uygulanmaz.
+    function depDay(iso) { return Date.parse(iso + "T00:00:00Z") / 86400000; }
+    function depISO(day) { return new Date(day * 86400000).toISOString().slice(0,10); }
+    function depDate(iso) { return iso.split("-").reverse().join("."); }
     function daysBetween(startStr, endStr) {
-      const s = new Date(startStr + "T00:00:00");
-      const e = new Date(endStr + "T00:00:00");
-      return Math.max(0, Math.floor((e - s) / 86400000));
+      return Math.max(0,depDay(endStr) - depDay(startStr));
+    }
+    function depTerms(row, date = row.date) {
+      return {date, rate:Number(row.rate), taxRate:Number(row.taxRate ?? 0), minFreeLimit:Number(row.minFreeLimit ?? 0)};
+    }
+    function depRates(dep) {
+      // Eski hesaplar açılırken veri yazılmaz. İlk değişiklikte başlangıç koşulları da saklanır.
+      return dep.rateHistory?.length ? dep.rateHistory.map(r => depTerms(r)) : [depTerms(dep, dep.startDate)];
+    }
+    function termsAt(dep, date) {
+      const rates = depRates(dep);
+      return rates.filter(r=>r.date <= date).pop() || rates[0];
+    }
+    function withDepRates(dep, rates) {
+      const history = rates.map(r=>depTerms(r)).sort((a,b)=>a.date.localeCompare(b.date));
+      const {rate,taxRate,minFreeLimit} = history[history.length - 1];
+      return {...dep, rate, taxRate, minFreeLimit, rateHistory:history};
+    }
+    function withDepRate(dep, row, previousDate = "") {
+      const rates = depRates(dep).filter(r => r.date !== (previousDate || row.date));
+      return withDepRates(dep,[...rates, row]);
     }
 
-    function computeDepositStats(dep) {
-      const principal = Number(dep.principal) || 0;
-      const rate = Number(dep.rate) || 0;
-      const tax = Number(dep.taxRate) || 0;
-      const today = todayISO();
-
-      if (dep.type === "daily") {
-        const minFree = Math.max(0, Number(dep.minFreeLimit) || 0);
-        const start = dep.startDate || today;
-        const moves = (dep.movements || []).slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
-        const totalDays = daysBetween(start, today);
-        let balance = principal;
-        let netPrincipal = principal;
-        let totalNetInterest = 0;
-
-        const moveByDay = {};
-        for (const m of moves) {
-          const dKey = m.date || today;
-          const delta = m.type === "withdraw" ? -(Number(m.amount) || 0) : (Number(m.amount) || 0);
-          moveByDay[dKey] = (moveByDay[dKey] || 0) + delta;
-        }
-
-        const startDateObj = new Date(start + "T00:00:00");
-        for (let i = 0; i < totalDays; i++) {
-          const cur = new Date(startDateObj.getTime() + i * 86400000);
-          const iso = new Date(cur.getTime() - cur.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-          if (moveByDay[iso]) {
-            balance = Math.max(0, balance + moveByDay[iso]);
-            netPrincipal = Math.max(0, netPrincipal + moveByDay[iso]);
-          }
-          const earningBase = Math.max(0, balance - minFree);
-          const grossDay = (earningBase * (rate / 100)) / 365;
-          const netDay = grossDay * (1 - tax / 100);
-          balance += netDay;
-          totalNetInterest += netDay;
-        }
-        if (moveByDay[today]) {
-          balance = Math.max(0, balance + moveByDay[today]);
-          netPrincipal = Math.max(0, netPrincipal + moveByDay[today]);
-        }
-
-        const nextDailyNet = (Math.max(0, balance - minFree) * (rate / 100) / 365) * (1 - tax / 100);
-        return {
-          currentValue: balance,
-          principalBasis: netPrincipal,
-          accruedNet: totalNetInterest,
-          expectedNet: totalNetInterest,
-          dailyNet: nextDailyNet,
-          elapsedDays: totalDays,
-          remainingDays: null,
-          progressPct: 100
-        };
-      } else {
+    function computeDepositStats(dep, asOf = todayISO(), detail = null) {
+      const principal = Number(dep.principal);
+      const start = dep.startDate || asOf;
+      const active = start <= asOf;
+      const elapsedDays = daysBetween(start, asOf);
+      if (dep.type !== "daily") {
         const termDays = Math.max(1, Number(dep.termDays) || 32);
-        const elapsed = Math.min(termDays, daysBetween(dep.startDate || today, today));
-        const remaining = Math.max(0, termDays - elapsed);
-        const grossTotal = (principal * (rate / 100) * termDays) / 365;
-        const taxTotal = grossTotal * (tax / 100);
-        const netTotal = grossTotal - taxTotal;
-        const accruedNet = netTotal * (elapsed / termDays);
+        const elapsed = Math.min(termDays, elapsedDays);
+        const grossTotal = principal * (Number(dep.rate) / 100) * termDays / 365;
+        const taxTotal = grossTotal * ((Number(dep.taxRate) || 0) / 100);
+        const expectedNet = grossTotal - taxTotal;
+        const accruedNet = expectedNet * (elapsed / termDays);
         return {
-          currentValue: principal + accruedNet,
-          maturityValue: principal + netTotal,
-          principalBasis: principal,
-          grossTotal,
-          taxTotal,
-          expectedNet: netTotal,
-          accruedNet,
-          elapsedDays: elapsed,
-          remainingDays: remaining,
-          progressPct: Math.min(100, Math.round((elapsed / termDays) * 100))
+          active, currentValue: active ? principal + accruedNet : 0, maturityValue:principal + expectedNet,
+          principalBasis:active ? principal : 0, grossTotal, taxTotal, expectedNet, accruedNet,
+          dailyNet:0, elapsedDays:elapsed, remainingDays:termDays-elapsed,
+          progressPct:Math.round(100 * elapsed / termDays), maturityDate:depISO(depDay(start)+termDays)
         };
+      }
+      const periods = depRates(dep).map(r=>({...r,days:0,gross:0,tax:0,net:0}));
+      let terms = periods[0];
+      let balance = active ? principal : 0, principalBasis = balance, accruedNet = 0, accruedGross = 0;
+      let shortage = "", earningBase = 0, dailyGross = 0, dailyNet = 0;
+      const days = [];
+      if (active) {
+        const deltas = new Map();
+        const changes = new Map(periods.map(r=>[depDay(r.date),r]));
+        const first = depDay(start), last = depDay(asOf);
+        for (const m of dep.movements || []) {
+          const key = depDay(m.date);
+          if (key < first || key > last) continue;
+          const change = Number(m.amount) * (m.type === "withdraw" ? -1 : 1);
+          deltas.set(key, (deltas.get(key) || 0) + change);
+        }
+        // Değişiklik olmayan aralıkları tek adımda hesapla. Döküm istenirse ilgili günleri ayır.
+        const events = new Set([first,last,...deltas.keys()]);
+        for (const day of changes.keys()) if (day >= first && day <= last) events.add(day);
+        if (detail) {
+          for (let i=Math.max(first,detail.from);i<=Math.min(last,detail.to+1);i++) events.add(i);
+        }
+        const points = [...events].sort((a,b)=>a-b);
+        points.forEach((day,i)=>{
+          if (changes.has(day)) terms = changes.get(day);
+          const delta = deltas.get(day) || 0;
+          if (balance + delta < -0.005 && !shortage) shortage = depISO(day);
+          balance = Math.max(0,balance + delta);
+          principalBasis = Math.max(0,principalBasis + delta);
+          earningBase = Math.max(0,balance - terms.minFreeLimit);
+          const perDay = (terms.rate / 100) / 365;
+          const retained = 1 - terms.taxRate / 100;
+          dailyGross = earningBase * perDay;
+          dailyNet = dailyGross * retained;
+          const n = (points[i+1] ?? day) - day;
+          // Bakiye günün hareketlerini içerir. Bugünün henüz işlememiş faizi ayrıca gösterilir.
+          if (detail && day >= detail.from && day <= detail.to) {
+            days.push({date:depISO(day),balance,delta,earningBase,rate:terms.rate,taxRate:terms.taxRate,
+              gross:dailyGross,tax:dailyGross - dailyNet,net:dailyNet,estimate:n===0});
+          }
+          if (n===0) return;
+          const net = n===1 ? dailyNet : earningBase * Math.expm1(n * Math.log1p(perDay * retained));
+          const gross = retained ? net / retained : n * dailyGross;
+          terms.days += n;
+          terms.net += net;
+          terms.gross += gross;
+          terms.tax += gross - net;
+          accruedGross += gross;
+          accruedNet += net;
+          balance += net;
+        });
+      }
+      return {active,currentValue:balance,principalBasis,accruedNet,accruedGross,accruedTax:accruedGross-accruedNet,
+        expectedNet:accruedNet, dailyNet, dailyGross, earningBase, elapsedDays, remainingDays:null,
+        progressPct:100, periods, terms, days, shortage};
+    }
+
+    // Geçmişe dönük bir işlem, daha sonraki bir çekimi de karşılıksız bırakabilir.
+    function validateDepositChanges() {
+      const old = new Map(JSON.parse(committed).deposits.map(d=>[d.id,d]));
+      for (const d of state.deposits) {
+        const prior = old.get(d.id);
+        if (prior && JSON.stringify(d) === JSON.stringify(prior)) continue;
+        if (d.type !== "daily") continue;
+        let end = todayISO();
+        for (const m of d.movements || []) {
+          if (m.date < d.startDate) throw new Error("Hesap açılışından önce hareket olamaz.");
+          if (m.date > end) end = m.date;
+        }
+        const s = computeDepositStats(d,end);
+        if (s.shortage) throw new Error(`${depDate(s.shortage)} tarihinde bakiye yetersiz. Para hareketlerini kontrol et.`);
+        if (![s.currentValue,s.dailyNet,s.accruedGross].every(Number.isFinite)) throw new Error("Faiz ve tutarları kontrol et.");
       }
     }
 
@@ -1637,12 +1734,13 @@
         }
       }
 
-      let depositsValue = 0, depositsPrincipal = 0, depositsExpectedNet = 0, depositsAccruedNet = 0;
+      let depositsValue = 0, depositsPrincipal = 0, depositsRemainingNet = 0, depositsAccruedNet = 0, dailyNetTotal = 0;
       for (const d of state.deposits) {
         const ds = computeDepositStats(d);
         depositsValue += ds.currentValue;
         depositsPrincipal += ds.principalBasis;
-        depositsExpectedNet += ds.expectedNet;
+        if (d.type === "daily") dailyNetTotal += ds.dailyNet;
+        else if (ds.active) depositsRemainingNet += ds.expectedNet - ds.accruedNet;
         depositsAccruedNet += ds.accruedNet;
         const bankLoc = (d.bank || "Mevduat").trim() || "Mevduat";
         byLocation[bankLoc] = (byLocation[bankLoc] || 0) + ds.currentValue;
@@ -1670,7 +1768,7 @@
         policiesValue, policiesCost, policiesCount,
         grandTotalWithPolicies: baseTotalValue + policiesValue,
         assetsValue, assetsCost, byCat, byLocation,
-        depositsValue, depositsPrincipal, depositsExpectedNet, depositsAccruedNet
+        depositsValue, depositsPrincipal, depositsRemainingNet, depositsAccruedNet, dailyNetTotal
       };
     }
 
@@ -1730,7 +1828,7 @@
             id: d.id,
             icon: "🏦",
             title: d.name,
-            subtitle: d.type === "daily" ? `Günlük (%${fmtNum(d.rate, 2)})` : `${d.termDays} Gün Vadeli (%${fmtNum(d.rate, 2)})`,
+            subtitle: d.type === "daily" ? `Günlük (%${fmtNum(ds.terms.rate, 2)})` : `${d.termDays} Gün Vadeli (%${fmtNum(d.rate, 2)})`,
             value: ds.currentValue
           });
           totalValue += ds.currentValue;
@@ -1889,8 +1987,8 @@
           <div class="val num">${fmtMoney(summary.depositsValue, true)}</div>
         </div>
         <div class="mini-stat">
-          <div class="lbl">Biriken / Beklenen Net</div>
-          <div class="val num pos">+${fmtMoney(summary.depositsExpectedNet, true)}</div>
+          <div class="lbl">Birikmiş net faiz</div>
+          <div class="val num pos">+${fmtMoney(summary.depositsAccruedNet, true)}</div>
         </div>
       `;
 
@@ -1943,6 +2041,7 @@
       state.deposits.forEach(d => {
         if (d.startDate) dateSet.add(d.startDate);
         (d.movements || []).forEach(m => { if (m.date) dateSet.add(m.date); });
+        (d.rateHistory || []).forEach(r=>dateSet.add(r.date));
       });
       const today = todayISO();
       dateSet.add(today);
@@ -1977,13 +2076,7 @@
         // Deposits active on dt
         state.deposits.forEach(d => {
           if (d.startDate && d.startDate <= dt) {
-            let bal = Number(d.principal) || 0;
-            if (d.type === "daily") {
-              (d.movements || []).filter(m => (m.date || "") <= dt).forEach(m => {
-                bal = Math.max(0, bal + (m.type === "withdraw" ? -(Number(m.amount) || 0) : (Number(m.amount) || 0)));
-              });
-            }
-            total += bal;
+            total += computeDepositStats(d,dt).currentValue;
           }
         });
         return { date: dt, totalTRY: total, source: "calc" };
@@ -2344,70 +2437,142 @@
       `;
     }
 
-    function renderDeposits(summary) {
-      summary = summary || computePortfolioSummary();
-      document.getElementById("deposits-summary-grid").innerHTML = `
-        <div class="mini-stat">
-          <div class="lbl">Güncel Mevduat Toplamı</div>
-          <div class="val num">${fmtMoney(summary.depositsValue, true)}</div>
-        </div>
-        <div class="mini-stat">
-          <div class="lbl">Toplam Net Getiri</div>
-          <div class="val num pos">+${fmtMoney(summary.depositsExpectedNet, true)}</div>
-        </div>
-      `;
+    function getDep(id) { return state.deposits.find(d=>d.id===id); }
+    function depMoney(amount) { return fmtMoney(amount,true); }
+    function depPercent(rate) { return "%" + fmtNum(rate,4); }
+    function depStat(label,value,style="") {
+      return `<div class="mini-stat"><div class="lbl">${label}</div>
+        <div class="val num ${style}">${depMoney(value)}</div></div>`;
+    }
+    function depLine(label,value,style="") {
+      return `<div class="dep-bar"><span class="muted">${label}</span><strong class="num ${style}">${value}</strong></div>`;
+    }
+    function depHint(message) { return `<div class="dep-note">${message}</div>`; }
 
-      const listEl = document.getElementById("deposits-list");
+    function renderDeposits(summary = computePortfolioSummary()) {
+      document.getElementById("deposits-summary-grid").innerHTML =
+        depStat("Toplam bakiye",summary.depositsValue) +
+        depStat("Birikmiş net faiz",summary.depositsAccruedNet,"pos") +
+        depStat("Bugün · günlük hesaplar",summary.dailyNetTotal,"pos") +
+        depStat("Vadede kalan net faiz",summary.depositsRemainingNet) +
+        `<div class="xs muted" style="grid-column:1/-1">Günlük hesaplar için bugünün tahmini faizi yarın bakiyeye eklenir. Vadeli hesaplarda biriken faiz bakiyeye dahildir.</div>`;
+      const list = document.getElementById("deposits-list");
       if (!state.deposits.length) {
-        listEl.innerHTML = `<div class="card small muted" style="text-align:center;">Henüz mevduat hesabın yok. Yukarıdan vadeli veya günlük yenilenen mevduat ekleyebilirsin.</div>`;
+        list.innerHTML = `<div class="card small muted" style="text-align:center">İlk hesabını “Mevduat Ekle” ile oluşturabilirsin.</div>`;
         return;
       }
-
-      listEl.innerHTML = state.deposits.map(d => {
-        const s = computeDepositStats(d);
-        const isDaily = d.type === "daily";
-        return `
-          <div class="card">
-            <div class="flex-between" style="margin-bottom:8px;">
-              <div>
-                <div style="font-weight:800; font-size:15px;">${escapeHTML(d.name)}</div>
-                <div class="xs muted">${escapeHTML(d.bank || "Banka")} • ${isDaily ? "Günlük Yenilenen (Bileşik)" : `${d.termDays} Gün Vadeli`}</div>
-              </div>
-              <span class="badge ${isDaily ? 'blue' : 'accent'} num">%${fmtNum(d.rate, 2)} / Stp %${fmtNum(d.taxRate, 1)}</span>
+      list.innerHTML = state.deposits.map(d=>{
+        const daily = d.type==="daily", id = d.id;
+        const s = computeDepositStats(d), t = daily ? s.terms : d;
+        const status = !s.active ? "Başlangıç " + depDate(d.startDate) :
+          (s.remainingDays > 0 ? s.remainingDays + " gün kaldı" : "Vade doldu");
+        const toolButtons = `<button class="dep-link" onclick="openDepositModal('${id}')">Düzenle</button>
+          <button class="dep-link neg" onclick="deleteDeposit('${id}')">Sil</button>`;
+        return `<section class="card dep-card">
+          <div class="dep-head">
+            <div><strong>${escapeHTML(d.name || d.bank || "Mevduat")}</strong>
+              <div class="small muted">${escapeHTML(d.bank || "Banka")} · ${daily?"Günlük bileşik":fmtNum(d.termDays,0)+" gün vadeli"}</div>
             </div>
-
-            <div class="grid-2" style="margin-bottom:9px;">
-              <div class="mini-stat">
-                <div class="lbl">${isDaily ? "Güncel Bakiye" : "Anapara"}</div>
-                <div class="val num" style="font-size:13.5px;">${fmtMoney(isDaily ? s.currentValue : d.principal, true)}</div>
-              </div>
-              <div class="mini-stat">
-                <div class="lbl">${isDaily ? "Biriken Net Faiz" : "Vade Sonu Net"}</div>
-                <div class="val num pos" style="font-size:13.5px;">+${fmtMoney(isDaily ? s.accruedNet : s.expectedNet, true)}</div>
-              </div>
-            </div>
-
-            ${isDaily ? `
-              <div class="flex-between xs muted" style="margin-bottom:8px;">
-                <span>Günlük Net Kazanç: <strong class="pos num">+${fmtMoney(s.dailyNet, true)}/gün</strong></span>
-                <span>Alt Limit: <strong class="num">${fmtMoney(d.minFreeLimit || 0, true)}</strong></span>
-              </div>
-            ` : `
-              <div class="flex-between xs muted" style="margin-bottom:4px;">
-                <span>Vade Sonu Toplam: <strong class="num" style="color:var(--text);">${fmtMoney(s.maturityValue, true)}</strong></span>
-                <span>${s.remainingDays} gün kaldı (${s.progressPct}%)</span>
-              </div>
-              <div class="bar-track" style="margin-bottom:10px;"><div class="bar-fill" style="width:${s.progressPct}%; background:var(--accent);"></div></div>
-            `}
-
-            <div class="flex-gap">
-              ${isDaily ? `<button class="btn btn-green btn-sm" style="flex:1;" onclick="openDailyMoveModal('${d.id}')">± Para Ekle / Çek</button>` : ""}
-              <button class="btn btn-secondary btn-sm" style="flex:1;" onclick="openDepositModal('${d.id}')">Düzenle</button>
-              <button class="btn btn-red btn-sm" onclick="deleteDeposit('${d.id}')">Sil</button>
+            <div style="text-align:right"><div class="dep-rate num">${depPercent(t.rate)}</div>
+              <div class="xs muted" style="margin-top:4px">Stopaj ${depPercent(t.taxRate)}</div>
             </div>
           </div>
-        `;
+          <div class="grid-2">
+            ${depStat("Güncel bakiye",s.currentValue)}
+            ${depStat("Birikmiş net faiz",s.accruedNet,"pos")}
+          </div>
+          ${daily ? `
+            <div class="dep-ribbon">
+              <div class="dep-bar"><span>Bugünün tahmini neti</span><strong class="num">${depMoney(s.dailyNet)}</strong></div>
+              <div class="xs muted">${s.active ? "Faiz işleyen " + depMoney(s.earningBase) + " · Alt limit " + depMoney(t.minFreeLimit) : status}</div>
+            </div>
+            ${s.shortage ? `<div class="backup-warn">${depDate(s.shortage)} tarihli çekim bakiyeyi aşıyor. Hareketleri kontrol et.</div>` : ""}
+            <div class="dep-actions">
+              <button class="btn btn-primary" onclick="openRateEditor('${id}')">Faiz değiştir</button>
+              <button class="btn btn-secondary" onclick="openDailyMoveModal('${id}')">Para ekle / çek</button>
+            </div>
+            <div class="dep-tools">
+              <button class="dep-link history" onclick="openDepositHistory('${id}')">Geçmiş · ${s.periods.length} dönem ›</button>
+              ${toolButtons}
+            </div>` : `
+            <div class="dep-period">
+              ${depLine("Anapara",depMoney(d.principal))}
+              ${depLine("Vade sonu net faiz",depMoney(s.expectedNet),"pos")}
+              ${depLine("Vade sonu bakiye",depMoney(s.maturityValue))}
+            </div>
+            <div class="dep-bar muted"><span>${depDate(s.maturityDate)}</span><strong>${status}</strong></div>
+            <div class="bar-track" style="margin-top:8px"><div class="bar-fill" style="width:${s.progressPct}%;background:var(--accent)"></div></div>
+            <div class="dep-tools">${toolButtons}</div>`}
+        </section>`;
       }).join("");
+    }
+
+    function openDepositHistory(id, tab="rates", page=0) {
+      const d=getDep(id);
+      if (!d || d.type!=="daily") return;
+      const today=todayISO(), to=depDay(today)-page*30;
+      const s=computeDepositStats(d,today,tab==="days" ? {from:to-29,to} : null);
+      const tabs=[["rates","Faiz dönemleri"],["days","Günlük döküm"],["moves","Hareketler"]];
+      const top = `<div class="dep-bar"><strong class="dep-value num">${depMoney(s.currentValue)}</strong>
+        <span class="muted">${depDate(d.startDate)} · ${s.elapsedDays} gün</span></div>
+        <div class="dep-tabs">${tabs.map(([key,label])=>`<button class="${tab===key?"selected":""}" aria-pressed="${tab===key}" onclick="openDepositHistory('${id}','${key}')">${label}</button>`).join("")}</div>`;
+      let body = "";
+      if (tab === "rates") {
+        body = `<button class="btn btn-primary btn-block dep-wide" onclick="openRateEditor('${id}')">+ Faiz dönemi ekle</button>`;
+        body += depHint("Bir oranın geçerli olduğu son gün, sonraki dönemin başlangıcından bir gün öncedir. Biriken tutarlar tamamlanan günleri kapsar.");
+        if (!d.rateHistory && s.elapsedDays) body += depHint("Kayıtlı tek oran açılıştan itibaren uygulandı. Eski oranları dönem ekleyerek tamamlayabilirsin.");
+        body += s.periods.map((p,i)=>{
+          const next=s.periods[i+1],current=p.date<=today && (!next || today<next.date);
+          const end = next ? depDate(depISO(depDay(next.date)-1)) : (current?"Devam ediyor":"Planlandı");
+          return `<div class="dep-period ${current?"current":""}">
+            <div class="dep-bar"><strong>${depDate(p.date)} – ${end}</strong><span class="muted">${p.days} gün</span></div>
+            <div class="dep-bar" style="margin-top:10px">
+              <span class="dep-rate num">${depPercent(p.rate)}</span>
+              <strong class="pos num">${depMoney(p.net)} net</strong>
+            </div>
+            ${depLine("Stopaj",depPercent(p.taxRate) + " · " + depMoney(p.tax))}
+            ${depLine("Faizsiz alt limit",depMoney(p.minFreeLimit))}
+            <div class="dep-tools">
+              <button class="dep-link history" onclick="openRateEditor('${id}','${p.date}')">Dönemi düzenle</button>
+              ${i ? `<button class="dep-link neg" onclick="deleteRatePeriod('${id}','${p.date}')">Kaldır</button>` : '<span class="xs muted">Açılış dönemi</span>'}
+            </div>
+          </div>`;
+        }).reverse().join("");
+      } else if (tab==="days") {
+        body=depHint("Gün içindeki para hareketleri faizden önce uygulanır. Yıllık oran 365’e bölünür. Ara değerler yuvarlanmadan hesaplanır. Ayrıntı için güne dokun.");
+        body += s.days.reverse().map(r=>`<details class="dep-list-row">
+          <summary><div class="dep-bar">
+            <span><b class="dep-chevron">›</b>${r.estimate?"Bugün · tahmin":depDate(r.date)}</span>
+            <span class="muted">${depPercent(r.rate)}</span>
+            <strong class="pos num">${depMoney(r.net)}</strong>
+          </div></summary>
+          ${depLine("Güne devreden",depMoney(r.balance-r.delta))}
+          ${depLine("Net hareket",fmtSigned(r.delta,true))}
+          ${depLine("Faiz işleyen",depMoney(r.earningBase))}
+          ${depLine("Brüt faiz",depMoney(r.gross))}
+          ${depLine("Stopaj " + depPercent(r.taxRate),depMoney(r.tax))}
+          ${depLine(r.estimate?"Tahmini kapanış":"Gün sonu",depMoney(r.balance+r.net))}
+        </details>`).join("") || depHint("Hesap henüz başlamadı.");
+        body += `<div class="dep-actions">
+          ${to-29>depDay(d.startDate) ? `<button class="btn btn-secondary" onclick="openDepositHistory('${id}','days',${page+1})">‹ Daha eski</button>` : "<span></span>"}
+          ${page>0 ? `<button class="btn btn-secondary" onclick="openDepositHistory('${id}','days',${page-1})">Daha yeni ›</button>` : ""}
+        </div>`;
+      } else {
+        body=`<button class="btn btn-primary btn-block dep-wide" onclick="openDailyMoveModal('${id}')">Para ekle / çek</button>`;
+        body += [...(d.movements || [])].reverse().sort((a,b)=>b.date.localeCompare(a.date)).map(m=>{
+          const out=m.type==="withdraw";
+          const linked=m.fromLotId && state.assets.some(a=>a.lots.some(l=>l.id===m.fromLotId && l.depositMoveId===m.id));
+          return `<div class="dep-list-row">
+            <div class="dep-bar"><strong>${depDate(m.date)}</strong><strong class="num ${out?"neg":"pos"}">${fmtSigned(out?-m.amount:m.amount,true)}</strong></div>
+            <div class="dep-bar">
+              <span class="muted">${escapeHTML(m.note || (out?"Para çekme":"Para yatırma"))}</span>
+              ${linked?'<span class="muted">Varlık satışına bağlı</span>':`<button class="dep-link neg" onclick="deleteDailyMove('${id}','${m.id}')">Kaldır</button>`}
+            </div>
+          </div>`;
+        }).join("");
+        body+=`<div class="dep-list-row">${depLine(depDate(d.startDate) + " · Açılış",depMoney(d.principal))}</div>`;
+      }
+      openModal((d.name || "Mevduat") + " · Geçmiş",`<div class="dep-form">${top}${body}</div>`);
     }
 
     // ---- Bütçe yardımcıları ----
@@ -4016,207 +4181,325 @@
     // =========================================================================
     // DEPOSITS MODALS (TERM + DAILY COMPOUND + MANUAL TAX)
     // =========================================================================
-    function openDepositModal(depId = null) {
-      const d = depId ? state.deposits.find(x => x.id === depId) : null;
-      const type = d ? d.type : "term";
-      openModal(d ? "Mevduatı Düzenle" : "Yeni Mevduat Ekle", `
-        <div class="field">
-          <label>Mevduat Türü</label>
-          <select id="dep-type" onchange="toggleDepositFields()">
-            <option value="term" ${type === "term" ? "selected" : ""}>Vadeli Mevduat (Sabit Gün)</option>
-            <option value="daily" ${type === "daily" ? "selected" : ""}>Günlük Yenilenen Mevduat (Bileşik)</option>
+    function depField(id,label,value,extra="") {
+      return `<div class="field"><label for="${id}">${label}</label><input id="${id}" class="input" ${extra} value="${escapeAttr(String(value??""))}"></div>`;
+    }
+    function depNum(id,label,value,extra="") {
+      return depField(id,label,value,`type="number" step="any" min="0" inputmode="decimal" ${extra}`);
+    }
+    function depInput(id) { return document.getElementById(id).value.trim(); }
+    function depRead(id,label,limit=Infinity) {
+      const raw=depInput(id), value=Number(raw);
+      if (!raw || !Number.isFinite(value) || value<0 || value>limit) throw new Error(label + " alanını kontrol et.");
+      return value;
+    }
+    function depReadDate(id,min="",max="9999-12-31") {
+      const date=depInput(id);
+      if (!/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isInteger(depDay(date)) || depISO(depDay(date))!==date) throw new Error("Geçerli bir tarih gir.");
+      if (min && date<min) throw new Error("En erken " + depDate(min) + " tarihini seçebilirsin.");
+      if (date>max) throw new Error("En geç " + depDate(max) + " tarihini seçebilirsin.");
+      return date;
+    }
+    function depPreview(id,render) {
+      const box=document.getElementById(id);
+      if (!box) return;
+      try { box.innerHTML=render(); }
+      catch (err) { box.textContent=err.message; }
+    }
+
+    function openDepositModal(depId="") {
+      const d=getDep(depId), daily=d?.type==="daily";
+      const fixedType=d && ((d.movements||[]).length || d.rateHistory?.length);
+      const t=daily ? termsAt(d,todayISO()) : (d || {rate:45,taxRate:15});
+      openModal(d?"Mevduatı düzenle":"Yeni mevduat",`<div class="dep-form" oninput="updateDepositPreview('${depId}')">
+        <div class="field"><label for="dep-type">Mevduat türü</label>
+          <select id="dep-type" onchange="toggleDepositFields('${depId}')" ${fixedType?"disabled":""}>
+            <option value="term" ${!daily?"selected":""}>Vadeli mevduat</option>
+            <option value="daily" ${daily?"selected":""}>Günlük yenilenen (bileşik)</option>
           </select>
         </div>
-        <div class="field">
-          <label>Hesap Adı</label>
-          <input id="dep-name" class="input" value="${d ? escapeAttr(d.name) : ""}" placeholder="Örn: 32 Gün Vadeli, Birikim Hesabı" />
-        </div>
-        <div class="field">
-          <label>Banka / Kurum</label>
-          <input id="dep-bank" class="input" value="${d ? escapeAttr(d.bank || "") : ""}" placeholder="Örn: Enpara, Halkbank, Ziraat Bankası" />
+        ${depField("dep-name","Hesap adı",d?.name,'placeholder="Örn. Birikim hesabım"')}
+        <div class="field"><label for="dep-bank">Banka / Kurum</label>
+          <input id="dep-bank" class="input" value="${escapeAttr(d?.bank || "")}" placeholder="Banka adı">
           ${locationChipsHTML("dep-bank")}
         </div>
         <div class="grid-2">
-          <div class="field"><label>Anapara (₺)</label><input id="dep-principal" type="number" step="any" class="input" value="${d ? d.principal : ""}" oninput="updateDepositPreview()" /></div>
-          <div class="field"><label>Yıllık Faiz (%)</label><input id="dep-rate" type="number" step="any" class="input" value="${d ? d.rate : 45}" oninput="updateDepositPreview()" /></div>
-        </div>
-        <div class="field">
-          <label>Stopaj Oranı (%) — Manuel düzenlenebilir</label>
-          <div class="flex-gap">
-            <input id="dep-tax" type="number" step="any" class="input" style="flex:1;" value="${d ? d.taxRate : 15}" oninput="updateDepositPreview()" />
-            <button type="button" class="chip" onclick="setDepTax(10)">%10</button>
-            <button type="button" class="chip" onclick="setDepTax(15)">%15</button>
-            <button type="button" class="chip" onclick="setDepTax(17.5)">%17.5</button>
-          </div>
+          ${depNum("dep-principal","Açılış anaparası (₺)",d?.principal)}
+          ${depField("dep-start","Başlangıç tarihi",d?.startDate || todayISO(),'type="date"')}
         </div>
         <div class="grid-2">
-          <div class="field" id="dep-term-wrap">
-            <label>Vade Süresi (Gün)</label>
-            <input id="dep-days" type="number" class="input" value="${d ? (d.termDays || 32) : 32}" oninput="updateDepositPreview()" />
-          </div>
-          <div class="field" id="dep-minfree-wrap" style="display:none;">
-            <label>Faizsiz Alt Limit (₺)</label>
-            <input id="dep-minfree" type="number" step="any" class="input" value="${d ? (d.minFreeLimit || 0) : 0}" oninput="updateDepositPreview()" />
-          </div>
-          <div class="field">
-            <label>Başlangıç Tarihi</label>
-            <input id="dep-start" type="date" class="input" value="${d ? d.startDate : todayISO()}" oninput="updateDepositPreview()" />
-          </div>
+          ${depNum("dep-rate","Yıllık faiz (%)",t.rate)}
+          ${depNum("dep-tax","Stopaj (%)",t.taxRate ?? 0,'max="100"')}
         </div>
-        <div id="dep-preview" class="preview-box"></div>
-        <button class="btn btn-primary btn-block" onclick="submitDeposit('${depId || ""}')">Kaydet</button>
-      `);
-      toggleDepositFields();
+        <div class="flex-gap" style="justify-content:flex-end;margin:-3px 0 12px">
+          ${[10,15,17.5].map(v=>`<button type="button" class="chip" onclick="setDepTax(${v},'${depId}')">${depPercent(v)}</button>`).join("")}
+        </div>
+        <div id="dep-term-wrap">
+          ${depNum("dep-days","Vade süresi (gün)",d?.termDays || 32)}
+          ${d ? depHint("Sabit vadeli hesabın oranını düzeltirsen tüm vade yeniden hesaplanır."):""}
+        </div>
+        <div id="dep-minfree-wrap">
+          ${depNum("dep-minfree","Faizsiz alt limit (₺)",t.minFreeLimit ?? 0)}
+          ${daily ? depHint("Faiz, stopaj ve alt limit değişiklikleri bugünden itibaren geçerlidir. Başka bir tarih için “Faiz değiştir”i kullan. Açılış bilgileri tüm dönemleri etkiler.") : ""}
+        </div>
+        <div class="preview-box" id="dep-preview" aria-live="polite"></div>
+        <button class="btn btn-primary btn-block" onclick="submitDeposit('${depId}')">Kaydet</button>
+      </div>`);
+      toggleDepositFields(depId);
     }
 
-    function setDepTax(val) {
-      document.getElementById("dep-tax").value = val;
-      updateDepositPreview();
+    function setDepTax(val,id) { document.getElementById("dep-tax").value=val; updateDepositPreview(id); }
+    function toggleDepositFields(id) {
+      const daily=depInput("dep-type")==="daily";
+      document.getElementById("dep-term-wrap").style.display=daily?"none":"";
+      document.getElementById("dep-minfree-wrap").style.display=daily?"":"none";
+      updateDepositPreview(id);
     }
-
-    function toggleDepositFields() {
-      const t = document.getElementById("dep-type").value;
-      document.getElementById("dep-term-wrap").style.display = t === "term" ? "block" : "none";
-      document.getElementById("dep-minfree-wrap").style.display = t === "daily" ? "block" : "none";
-      updateDepositPreview();
+    function readDepForm(id) {
+      const old=getDep(id);
+      const type=depInput("dep-type"), daily=type==="daily";
+      const name=depInput("dep-name") || (daily?"Günlük Mevduat":"Vadeli Mevduat");
+      const bank=depInput("dep-bank") || "Banka", startDate=depReadDate("dep-start");
+      const principal=depRead("dep-principal","Anapara");
+      if (!(principal>0)) throw new Error("Açılış anaparası sıfırdan büyük olmalı.");
+      const rate=depRead("dep-rate","Yıllık faiz"), taxRate=depRead("dep-tax","Stopaj",100);
+      const termDays=daily ? (old?.termDays||32) : depRead("dep-days","Vade süresi");
+      if (!daily && (!Number.isSafeInteger(termDays) || termDays<1 || depDay(startDate)+termDays>depDay("9999-12-31"))) throw new Error("Vade süresini gün olarak kontrol et.");
+      const minFreeLimit=daily ? depRead("dep-minfree","Faizsiz alt limit") : 0;
+      const next={movements:[],...old,id,type,name,bank,startDate,principal,rate,taxRate,termDays,minFreeLimit};
+      if (old && old.type!==type && (old.rateHistory?.length || old.movements?.length)) throw new Error("Geçmişi olan hesabın türü değiştirilemez.");
+      if (!daily) return next;
+      if (!old || old.type!=="daily") return next;
+      if ((old.movements||[]).some(m=>m.date<startDate)) throw new Error("Açılış tarihi ilk hareketten sonra olamaz.");
+      const rates=depRates(old);
+      if (rates.length>1 && startDate>=rates[1].date) throw new Error("Açılış, ikinci faiz döneminden önce olmalı.");
+      rates[0].date=startDate;
+      const prev=termsAt(old,todayISO());
+      const changed=prev.rate!==rate || prev.taxRate!==taxRate || prev.minFreeLimit!==minFreeLimit;
+      if (!changed && !old.rateHistory) return next;
+      const revised=withDepRates(next,rates);
+      return changed ? withDepRate(revised,depTerms(next,startDate>todayISO()?startDate:todayISO())) : revised;
     }
-
-    function updateDepositPreview() {
-      const box = document.getElementById("dep-preview");
-      if (!box) return;
-      const type = document.getElementById("dep-type").value;
-      const principal = parseFloat(document.getElementById("dep-principal").value) || 0;
-      const rate = parseFloat(document.getElementById("dep-rate").value) || 0;
-      const tax = parseFloat(document.getElementById("dep-tax").value) || 0;
-
-      if (type === "term") {
-        const days = Math.max(1, parseInt(document.getElementById("dep-days").value) || 32);
-        const gross = (principal * (rate / 100) * days) / 365;
-        const taxAmt = gross * (tax / 100);
-        const net = gross - taxAmt;
-        box.innerHTML = `
-          <div class="xs muted" style="font-weight:700; margin-bottom:4px;">CANLI ÖNİZLEME (${days} GÜN)</div>
-          <div class="flex-between small"><span>Brüt Getiri:</span><span class="num">₺${fmtNum(gross, 2)}</span></div>
-          <div class="flex-between small"><span>Stopaj (%${tax}):</span><span class="num neg">-₺${fmtNum(taxAmt, 2)}</span></div>
-          <div class="flex-between small" style="font-weight:800; margin-top:4px;"><span>Net Getiri:</span><span class="num pos">+₺${fmtNum(net, 2)}</span></div>
-          <div class="flex-between small" style="font-weight:800;"><span>Vade Sonu Toplam:</span><span class="num">₺${fmtNum(principal + net, 2)}</span></div>
-        `;
+    function updateDepositPreview(id="") {
+      depPreview("dep-preview",()=>{
+        if (!depInput("dep-principal")) return "Faiz hesabını görmek için açılış anaparasını gir.";
+        const d=readDepForm(id);
+        const s=computeDepositStats(d,d.startDate>todayISO()?d.startDate:todayISO());
+        if (d.type==="term") return depLine("Vade sonu",depDate(s.maturityDate)) +
+          depLine("Brüt faiz",depMoney(s.grossTotal)) + depLine("Stopaj",depMoney(s.taxTotal)) +
+          depLine("Net faiz",depMoney(s.expectedNet),"pos") + depLine("Vade sonu bakiye",depMoney(s.maturityValue));
+        if (s.shortage) throw new Error(depDate(s.shortage) + " tarihinde bakiye yetersiz.");
+        const net30=s.earningBase * Math.expm1(30 * Math.log1p(s.terms.rate/36500*(1-s.terms.taxRate/100)));
+        return depLine("Faiz işleyen tutar",depMoney(s.earningBase)) +
+          depLine(s.elapsedDays?"Bugünün tahmini neti":"İlk günün tahmini neti",depMoney(s.dailyNet),"pos") +
+          depLine("Sabit koşullarda 30 günlük net",depMoney(net30)) +
+          (s.elapsedDays?depLine("Birikmiş net faiz",depMoney(s.accruedNet)):"");
+      });
+    }
+    function submitDeposit(id="") {
+      let next;
+      try { next=readDepForm(id); }
+      catch (err) { showToast(err.message); return; }
+      if (id) {
+        const i=state.deposits.findIndex(d=>d.id===id);
+        if (i<0) return;
+        state.deposits[i]=next;
       } else {
-        const minFree = Math.max(0, parseFloat(document.getElementById("dep-minfree").value) || 0);
-        const base = Math.max(0, principal - minFree);
-        const dailyGross = (base * (rate / 100)) / 365;
-        const dailyNet = dailyGross * (1 - tax / 100);
-        const est30 = base * (Math.pow(1 + ((rate / 100) * (1 - tax / 100)) / 365, 30) - 1);
-        box.innerHTML = `
-          <div class="xs muted" style="font-weight:700; margin-bottom:4px;">GÜNLÜK BİLEŞİK ÖNİZLEME</div>
-          <div class="flex-between small"><span>Faiz İşleyen Tutar:</span><span class="num">₺${fmtNum(base, 2)}</span></div>
-          <div class="flex-between small" style="font-weight:800;"><span>İlk Gün Net Kazanç:</span><span class="num pos">+₺${fmtNum(dailyNet, 2)}/gün</span></div>
-          <div class="flex-between small"><span>30 Günlük Tahmini Bileşik:</span><span class="num pos">+₺${fmtNum(est30, 2)}</span></div>
-        `;
+        next.id=uid();
+        state.deposits.push(next);
       }
-    }
-
-    function submitDeposit(depId) {
-      const type = document.getElementById("dep-type").value;
-      const name = document.getElementById("dep-name").value.trim() || (type === "daily" ? "Günlük Mevduat" : "Vadeli Mevduat");
-      const bank = document.getElementById("dep-bank").value.trim() || "Banka";
-      const principal = parseFloat(document.getElementById("dep-principal").value);
-      const rate = parseFloat(document.getElementById("dep-rate").value);
-      const taxRate = parseFloat(document.getElementById("dep-tax").value) || 0;
-      const termDays = parseInt(document.getElementById("dep-days").value) || 32;
-      const minFreeLimit = parseFloat(document.getElementById("dep-minfree").value) || 0;
-      const startDate = document.getElementById("dep-start").value || todayISO();
-
-      if (!(principal > 0) || !(rate >= 0)) {
-        showToast("Anapara ve faiz oranını gir.");
-        return;
-      }
-
-      if (depId) {
-        const idx = state.deposits.findIndex(x => x.id === depId);
-        if (idx >= 0) {
-          state.deposits[idx] = {
-            ...state.deposits[idx],
-            type, name, bank, principal, rate, taxRate, termDays, minFreeLimit, startDate
-          };
-        }
-      } else {
-        state.deposits.push({
-          id: uid(), type, name, bank, principal, rate, taxRate, termDays, minFreeLimit, startDate, movements: []
-        });
-      }
-      if (!saveState()) return;
+      if (!saveState(false,id?"Mevduat düzenlemesi öncesi":"")) return;
       closeModal();
       showToast("Mevduat kaydedildi.");
     }
 
-    function openDailyMoveModal(depId) {
-      const d = state.deposits.find(x => x.id === depId);
-      if (!d) return;
-      const s = computeDepositStats(d);
-      openModal(`${d.name} — Bakiye / Hareket`, `
-        <div class="mini-stat" style="margin-bottom:10px;">
-          <div class="lbl">Mevcut Hesaplanan Bakiye</div>
-          <div class="val num">${fmtMoney(s.currentValue, true)}</div>
+    function openRateEditor(id, previous="") {
+      const d=getDep(id);
+      if (!d || d.type!=="daily") return;
+      const date=previous || (d.startDate>todayISO()?d.startDate:todayISO());
+      const t=termsAt(d,date);
+      const initial=date===d.startDate && previous!=="";
+      openModal(previous?"Faiz dönemini düzenle":"Faiz değiştir",`<div class="dep-form">
+        <div class="dep-bar" style="margin-bottom:12px"><strong>${escapeHTML(d.name)}</strong><span class="muted">${escapeHTML(d.bank)}</span></div>
+        ${depField("rate-date","Geçerlilik tarihi",date,`type="date" min="${d.startDate}" max="${d.startDate>todayISO()?d.startDate:todayISO()}" ${initial?"disabled":""} onchange="changeRateDate('${id}','${previous}')"`)}
+        <div oninput="updateRatePreview('${id}','${previous}')">
+          <div class="grid-2">
+            ${depNum("rate-value","Yıllık faiz (%)",t.rate)}
+            ${depNum("rate-tax","Stopaj (%)",t.taxRate,'max="100"')}
+          </div>
+          ${depNum("rate-floor","Faizsiz alt limit (₺)",t.minFreeLimit)}
         </div>
-        <div class="field">
-          <label>İşlem Türü</label>
-          <select id="dm-type" onchange="onDmTypeChange()">
-            <option value="set">🎯 Güncel Bakiyeyi Eşitle (Başlangıç tarihini bozmadan)</option>
-            <option value="deposit">➕ Para Ekle</option>
-            <option value="withdraw">➖ Para Çek</option>
+        <div id="rate-preview" class="preview-box" aria-live="polite"></div>
+        <div class="dep-actions">
+          <button class="btn btn-secondary" onclick="openDepositHistory('${id}')">Geçmişi gör</button>
+          <button class="btn btn-primary" onclick="submitRatePeriod('${id}','${previous}')">Dönemi kaydet</button>
+        </div>
+      </div>`);
+      updateRatePreview(id,previous);
+    }
+
+    function changeRateDate(id,previous) {
+      const d=getDep(id), date=depInput("rate-date");
+      if (!previous && date) {
+        const t=termsAt(d,date);
+        // Tarihi değiştirirken kullanıcının yazdığı alanlara dokunma.
+        for (const [key,v] of [["rate-value",t.rate],["rate-tax",t.taxRate],["rate-floor",t.minFreeLimit]]) {
+          const input=document.getElementById(key);
+          if (input.value===input.defaultValue) input.value=input.defaultValue=String(v);
+        }
+      }
+      updateRatePreview(id,previous);
+    }
+    function readRatePeriod(d,previous) {
+      const max=d.startDate>todayISO()?d.startDate:todayISO();
+      const date=depReadDate("rate-date",d.startDate,max);
+      const rates=depRates(d);
+      if (previous && date!==previous) {
+        if (previous===d.startDate) throw new Error("İlk dönem hesap açılışında başlar.");
+        if (rates.some(r=>r.date===date)) throw new Error("Bu tarihte başka bir dönem var. O dönemi düzenle.");
+      }
+      const item={date, rate:depRead("rate-value","Faiz"),taxRate:depRead("rate-tax","Stopaj",100),
+        minFreeLimit:depRead("rate-floor","Faizsiz alt limit")};
+      const next=withDepRate(d,item,previous);
+      const after=computeDepositStats(next,max);
+      if (after.shortage) throw new Error(depDate(after.shortage)+" tarihindeki çekime bakiye yetmiyor.");
+      const following=next.rateHistory.find(r=>r.date>date);
+      const sameDay=rates.some(r=>r.date===date);
+      return {date,next,after,following,sameDay};
+    }
+    function updateRatePreview(id,previous) {
+      depPreview("rate-preview",()=>{
+        const d=getDep(id), {date,after,following,sameDay}=readRatePeriod(d,previous);
+        const before=computeDepositStats(d,d.startDate>todayISO()?d.startDate:todayISO());
+        const from=previous && previous<date ? previous : date;
+        const impact=from<todayISO() ? depDate(from)+" tarihinden itibaren bakiyeler yeniden hesaplanır." : "Önceki günlerin faizleri korunur.";
+        const range=depDate(date)+(following ? " – "+depDate(depISO(depDay(following.date)-1)) : " ve sonrası");
+        const estimate=d.startDate>todayISO()?"İlk gün neti":"Bugünün tahmini neti";
+        return `<div class="small" style="color:var(--accent);font-weight:700">${range}</div>
+          ${depHint((sameDay?"O tarihteki dönem güncellenecek. ":"") + impact)}
+          ${depLine("Önceki birikmiş net",depMoney(before.accruedNet))}
+          ${depLine("Yeni birikmiş net",depMoney(after.accruedNet))}
+          ${depLine(estimate,depMoney(after.dailyNet),"pos")}
+          ${depLine(after.elapsedDays?"Yeni bakiye":"Açılış bakiyesi",depMoney(after.currentValue))}`;
+      });
+    }
+    function submitRatePeriod(id,previous="") {
+      const d=getDep(id);
+      if (!d || d.type!=="daily") return;
+      let change;
+      try { change=readRatePeriod(d,previous); }
+      catch (err) { showToast(err.message); return; }
+      if (stableStringify(depRates(d))===stableStringify(change.next.rateHistory)) {
+        showToast("Faiz koşulları zaten aynı.");return;
+      }
+      Object.assign(d,change.next);
+      if (!saveState(false,"Faiz değişikliği öncesi")) return;
+      openDepositHistory(id);
+      showToast(depDate(change.date) + " tarihli dönem kaydedildi.");
+    }
+
+    function deleteRatePeriod(id,date) {
+      const d=getDep(id);
+      if (!d || date===d.startDate || !d.rateHistory?.some(r=>r.date===date)) return;
+      const cb=()=>{
+        Object.assign(d,withDepRates(d,depRates(d).filter(r=>r.date!==date)));
+        if (!saveState(false,"Faiz dönemi silinmeden önce")) { openDepositHistory(id);return; }
+        openDepositHistory(id);
+        showToast("Dönem kaldırıldı.");
+      };
+      cb._onCancel=()=>openDepositHistory(id);
+      askDeleteConfirm(depDate(date)+" tarihli faiz dönemi kaldırılsın mı?",
+        "Önceki koşullar bir sonraki değişikliğe kadar uygulanacak. Sonraki bakiyeler yeniden hesaplanacak.", cb);
+    }
+
+    function openDailyMoveModal(id) {
+      const d=getDep(id);
+      if (!d || d.type!=="daily") return;
+      if (d.startDate>todayISO()) { showToast("Hesap " + depDate(d.startDate)+" tarihinde açılacak.");return; }
+      openModal("Bakiye ve para hareketi",`<div class="dep-form">
+        <strong>${escapeHTML(d.name)}</strong>
+        <div class="field" style="margin-top:12px">
+          <label for="dm-type">İşlem türü</label>
+          <select id="dm-type" onchange="onDmTypeChange('${id}')">
+            <option value="set">Banka bakiyesine eşitle</option>
+            <option value="deposit">Para ekle</option>
+            <option value="withdraw">Para çek</option>
           </select>
         </div>
-        <div class="grid-2">
-          <div class="field"><label id="dm-amt-lbl">Bankadaki Güncel Bakiye (₺)</label><input id="dm-amt" type="number" step="any" class="input" value="${s.currentValue.toFixed(2)}" /></div>
-          <div class="field"><label>Tarih</label><input id="dm-date" type="date" class="input" value="${todayISO()}" /></div>
+        ${depField("dm-date","İşlem tarihi",todayISO(),`type="date" min="${d.startDate}" max="${todayISO()}" onchange="onDmTypeChange('${id}',true)"`)}
+        <div class="field">
+          <label id="dm-amt-lbl" for="dm-amt">Banka bakiyesi (₺)</label>
+          <input id="dm-amt" type="number" step="0.01" min="0" inputmode="decimal" class="input" oninput="previewDailyMove('${id}')">
         </div>
-        <div class="xs muted" style="margin-bottom:10px;">"Güncel Bakiyeyi Eşitle" seçtiğinde aradaki farkı otomatik olarak bugüne ekleme/çıkarma olarak işler; başlangıç tarihin ve geçmiş grafiğin bozulmaz.</div>
-        <button class="btn btn-primary btn-block" onclick="submitDailyMove('${d.id}')">İşlemi Kaydet</button>
-      `);
+        <div class="preview-box" id="dm-preview" aria-live="polite"></div>
+        ${depHint("Hareketler seçilen günün faizinden önce uygulanır. Eşitlemede o günün bakiyesiyle aradaki fark kaydedilir. Sonraki günlerin faizleri yeniden hesaplanır.")}
+        <button class="btn btn-primary btn-block" onclick="submitDailyMove('${id}')">İşlemi kaydet</button>
+      </div>`);
+      onDmTypeChange(id);
     }
-
-    function onDmTypeChange() {
-      const t = document.getElementById("dm-type").value;
-      const lbl = document.getElementById("dm-amt-lbl");
-      const inp = document.getElementById("dm-amt");
-      if (t === "set") {
-        lbl.textContent = "Bankadaki Güncel Bakiye (₺)";
-      } else {
-        lbl.textContent = "Tutar (₺)";
-        inp.value = "";
-      }
+    function onDmTypeChange(id,dateOnly=false) {
+      const set=depInput("dm-type")==="set";
+      const inp=document.getElementById("dm-amt");
+      document.getElementById("dm-amt-lbl").textContent=set?"Seçilen tarihteki banka bakiyesi (₺)":"Tutar (₺)";
+      if (set) {
+        const date=depInput("dm-date");
+        inp.value=date ? computeDepositStats(getDep(id),date).currentValue.toFixed(2) : "";
+      } else if (!dateOnly) inp.value="";
+      previewDailyMove(id);
     }
-
-    function submitDailyMove(depId) {
-      const d = state.deposits.find(x => x.id === depId);
-      const amt = parseFloat(document.getElementById("dm-amt").value);
-      const type = document.getElementById("dm-type").value;
-      const date = document.getElementById("dm-date").value || todayISO();
-      if (!d || !(amt >= 0)) { showToast("Geçerli tutar gir."); return; }
-      d.movements = d.movements || [];
-
-      if (type === "set") {
-        const cur = computeDepositStats(d).currentValue;
-        const diff = amt - cur;
-        if (Math.abs(diff) < 0.01) {
-          closeModal();
-          showToast("Bakiye zaten güncel.");
-          return;
+    function readDailyMove(d) {
+      const date=depReadDate("dm-date",d.startDate,todayISO());
+      const type=depInput("dm-type"), amount=depRead("dm-amt","Tutar");
+      if (type!=="set" && amount<=0) throw new Error("Sıfırdan büyük bir tutar gir.");
+      const before=computeDepositStats(d,date).currentValue;
+      let diff=type==="set" ? amount-before : type==="withdraw" ? -amount : amount;
+      if (Math.abs(diff)<0.005) diff=0;
+      if (diff+before < -0.005) throw new Error("Seçilen günde kullanılabilir bakiye " + depMoney(before) + ".");
+      const move={date,type:diff<0?"withdraw":"deposit",amount:Math.abs(diff)};
+      if (type==="set") move.note="Bakiye düzeltmesi";
+      const next={...d,movements:[...(d.movements||[]),move]};
+      const after=computeDepositStats(next);
+      if (after.shortage) throw new Error(depDate(after.shortage)+" tarihinde bakiye yetersiz.");
+      return {move,before,diff,after};
+    }
+    function previewDailyMove(id) {
+      depPreview("dm-preview",()=>{
+        const d=getDep(id);
+        if (!depInput("dm-amt")) {
+          const date=depReadDate("dm-date",d.startDate,todayISO());
+          return depLine("Seçilen gündeki bakiye",depMoney(computeDepositStats(d,date).currentValue));
         }
-        d.movements.push({
-          id: uid(),
-          type: diff > 0 ? "deposit" : "withdraw",
-          amount: Math.abs(diff),
-          date
-        });
-      } else {
-        if (!(amt > 0)) { showToast("Geçerli tutar gir."); return; }
-        d.movements.push({ id: uid(), type, amount: amt, date });
-      }
+        const {before,diff,after}=readDailyMove(d);
+        return depLine("Seçilen gündeki bakiye",depMoney(before)) + depLine("Hareket",fmtSigned(diff,true),diff<0?"neg":"pos") +
+          depLine("Bugünkü yeni bakiye",depMoney(after.currentValue)) + depLine("Bugünün tahmini neti",depMoney(after.dailyNet),"pos");
+      });
+    }
+    function submitDailyMove(id) {
+      const d=getDep(id);
+      if (!d || d.type!=="daily") return;
+      let change;
+      try { change=readDailyMove(d); }
+      catch (err) { showToast(err.message); return; }
+      if (!change.diff) { showToast("Bu tarih için bakiye zaten aynı.");return; }
+      d.movements=[...(d.movements||[]),{id:uid(),...change.move}];
       if (!saveState()) return;
-      closeModal();
-      showToast("Günlük mevduat bakiyesi güncellendi.");
+      closeModal(); showToast("Para hareketi kaydedildi.");
+    }
+    function deleteDailyMove(id,moveId) {
+      const d=getDep(id), move=d?.movements?.find(m=>m.id===moveId);
+      if (!move) return;
+      if (move.fromLotId && state.assets.some(a=>a.lots.some(l=>l.id===move.fromLotId && l.depositMoveId===move.id))) {
+        showToast("Bağlı satış hareketini varlık ekranından düzenle.");return;
+      }
+      const cb=()=>{
+        d.movements=d.movements.filter(m=>m.id!==moveId);
+        const ok=saveState(false,"Mevduat hareketi silinmeden önce");
+        openDepositHistory(id,"moves");
+        if (ok) showToast("Hareket kaldırıldı.");
+      };
+      cb._onCancel=()=>openDepositHistory(id,"moves");
+      askDeleteConfirm(depDate(move.date) + " tarihli hareket kaldırılsın mı?",
+        "Bu günden sonraki bakiye ve faizler yeniden hesaplanır.",cb);
     }
 
     function deleteDeposit(depId) {
@@ -4224,7 +4507,7 @@
       if (!dep) return;
       askDeleteConfirm(
         `"${dep.name}" mevduat hesabı silinsin mi?`,
-        "Bu mevduat hesabına ait bakiye, faiz ve hareket kayıtları kalıcı olarak silinecek.",
+        "Bu hesaba ait faiz dönemleri ve hareketler de silinecek. Öncesinde cihazda yedek alınır.",
         () => {
           state.deposits = state.deposits.filter(d => d.id !== depId);
           if (!saveState(false, "Silme veya aktarma öncesi")) return;
@@ -4893,6 +5176,7 @@ function doPost(e) {
         ["Varlık", d.assets.length],
         ["Alım, satış, transfer", d.assets.reduce((n,a)=>n+a.lots.length,0)],
         ["Mevduat", d.deposits.length],
+        ["Faiz dönemi",d.deposits.reduce((n,a)=>n+(a.type==="daily" ? (a.rateHistory?.length || 1) : 0),0)],
         ["Mevduat hareketi",d.deposits.reduce((n,a)=>n+(a.movements?.length || 0),0)],
         ["Bütçe kaydı",d.budget.length], ["Hedef",d.goals.length], ["Poliçe",d.policies.length],
         ["Prim ödemesi",d.policies.reduce((n,p)=>n+(p.payments?.length || 0),0)],
@@ -5276,8 +5560,17 @@ function doPost(e) {
       }
     }
     window.addEventListener("online", resumeSync);
+    let lastDepositDay = todayISO();
+    function refreshDepositDay() {
+      const day = todayISO();
+      if (day === lastDepositDay || document.getElementById("modal-backdrop").classList.contains("open")) return;
+      lastDepositDay = day;
+      renderAll();
+    }
+    setInterval(refreshDepositDay, 60000);
     let pausedAt = null;
     document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshDepositDay();
       if (document.hidden) pausedAt = Date.now();
       else if (pausedAt !== null && Date.now() - pausedAt >= 30000) resumeSync();
     });
