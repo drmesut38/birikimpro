@@ -597,6 +597,49 @@
     [data-theme=light] .dep-ribbon strong, [data-theme=light] .dep-form .pos, [data-theme=light] .dep-card .pos, [data-theme=light] #deposits-summary-grid .pos { color:#097342; }
     [data-theme=light] .dep-link.history,[data-theme=light] .dep-tabs .selected,[data-theme=light] .dep-rate { color:#805300; }
 
+    .performance, .perf-sheet { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+    .perf-heading { display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; }
+    .perf-heading strong { font-size:15px; }
+    .perf-heading svg { flex-shrink:0; color:var(--accent); }
+    .perf-link { color:var(--accent); background:none; border:0; font-size:12px; font-weight:700; padding:6px 0; cursor:pointer; }
+    .perf-filter, .perf-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); background:var(--bg); gap:3px; padding:4px; border-radius:12px; margin:10px 0 12px; }
+    .perf-tabs { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .perf-filter button,.perf-tabs button { font-family:inherit; cursor:pointer; font-size:12px; font-weight:700; border:0; border-radius:9px; min-height:33px; padding:5px 2px; color:var(--muted); background:none; }
+    .perf-filter button.selected { background:var(--accent); color:#171a21; }
+    .perf-tabs button.selected { background:var(--card-2); color:var(--accent); }
+    .perf-filter button:focus-visible, .perf-tabs button:focus-visible { outline:2px solid var(--accent); }
+    .perf-result { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px; margin:5px 0 12px; }
+    .perf-result strong { font-size:clamp(19px, 5.5vw, 25px); font-weight:800; letter-spacing:-.4px; line-height:1.25; }
+    .perf-result .badge { font-size:13px; padding:5px 9px; }
+    .perf-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; font-size:13px; margin:8px 0; }
+    .perf-summary > div { background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:9px; }
+    .perf-summary strong { display:block; margin-top:4px; }
+    .perf-note { font-size:12px; color:var(--muted); line-height:1.5; margin:8px 0; }
+    .perf-label { color:var(--muted); font-size:11.5px; font-weight:600; }
+    .perf-buttons { display:grid; gap:8px; grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:11px; }
+    .perf-buttons .btn { min-height:37px; padding:7px 4px; font-size:12px; }
+    .perf-table { border:1px solid var(--border); background:var(--bg); border-radius:12px; padding:0 12px; margin:12px 0; }
+    .perf-row { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:5px; font-size:12.5px; padding:10px 0; border-bottom:1px solid var(--border); }
+    .perf-row:last-child { border-bottom:none; }
+    .perf-row>span { color:var(--muted); }
+    .perf-row strong { margin-left:auto; }
+    .perf-help { color:var(--muted); font-size:12px; line-height:1.55; margin-top:12px; }
+    .perf-help summary { cursor:pointer; color:var(--text); font-weight:650; }
+    .perf-flow { min-width:0; flex:1; }
+    .perf-flow small { color:var(--muted); display:block; font-size:11px; }
+    .perf-bar { display:grid; grid-template-columns:1fr 1fr; margin:0 0 10px; height:7px; border-radius:5px; background:var(--card-2); }
+    .perf-bar>div:first-child { border-right:1px solid var(--muted); }
+    .perf-bar i { display:block; height:100%; border-radius:5px; }
+    .perf-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+    .perf-grid .field { min-width:0; }
+    .perf-grid .input, .perf-sheet select { font-size:15px; padding:10px 8px; }
+    .perf-callout { border-inline-start:3px solid var(--accent); background:var(--accent-soft); padding:8px 10px; font-size:12px; border-radius:0 8px 8px 0; margin:10px 0; }
+    .perf-empty { padding:6px 0; }
+    [data-theme=light] :is(.performance,.perf-sheet) .pos { color:#087347; }
+    [data-theme=light] :is(.performance,.perf-sheet) .neg { color:#b82c37; }
+    [data-theme=light] :is(.performance,.perf-sheet) :is(.perf-link,.perf-tabs .selected) { color:#835500; }
+    @media(max-width:360px) { .perf-summary {font-size:12px;} .perf-tabs button {font-size:11.5px;} }
+
   </style>
 </head>
 <body>
@@ -641,12 +684,14 @@
           <div id="hero-pnl-badge" class="badge pos num">+₺0,00 (%0,0)</div>
         </div>
         <div id="hero-realized-row" class="small muted" style="margin-top:4px; display:none;">
-          Satışlardan gerçekleşen K/Z: <strong id="hero-realized" class="num">₺0,00</strong>
+          Tüm satışlardan gerçekleşen K/Z: <strong id="hero-realized" class="num">₺0,00</strong>
         </div>
         <div id="hero-policy-row" class="small muted" style="margin-top:4px; display:none;">
           + Vade bekleyen: <strong id="hero-policy-pending" class="num" style="color:var(--text);">₺0,00</strong> · Poliçeler dahil: <strong id="hero-policy-grand" class="num" style="color:var(--accent);">₺0,00</strong>
         </div>
       </section>
+
+      <section class="card performance" id="performance-card" aria-label="Portföy performansı"></section>
 
       <!-- Live Rates Strip -->
       <section class="card" style="padding:11px;">
@@ -1259,6 +1304,23 @@
       });
       if (data.history !== undefined) check(Array.isArray(data.history) &&
         data.history.every(h => isRecord(h) && date(h.date) && num(h.totalTRY)), "portföy geçmişi");
+      for (const h of data.history || []) {
+        if (h.performance === undefined) continue;
+        check(isRecord(h.performance) && ["value","cash","realized","open","interest","usd","gram"]
+          .every(k=>Number.isFinite(h.performance[k])), "performans kaydı");
+      }
+      if (data.performanceRefs !== undefined) {
+        const refs=data.performanceRefs;
+        check(isRecord(refs) && isRecord(refs.rates) && isRecord(refs.inflation),"kıyas verileri");
+        for (const [dt,r] of Object.entries(refs.rates)) {
+          check(date(dt) && isRecord(r) && Object.entries(r).every(([key,v])=>
+            ["usd","gram"].includes(key) && Number.isFinite(v) && v>0),"kıyas kuru");
+        }
+        for (const [key,v] of Object.entries(refs.inflation)) {
+          const pair=key.split("_");
+          check(pair.length===2 && pair.every(date) && pair[0]<pair[1] && Number.isFinite(v) && v>-100,"dönem enflasyonu");
+        }
+      }
       if (data.rates !== undefined) check(isRecord(data.rates) &&
         ["gram","ons","usd","eur"].every(k => !(k in data.rates) || num(data.rates[k])), "kurlar");
       if (data.locations !== undefined) check(strings(data.locations),"konumlar");
@@ -1372,8 +1434,9 @@
       const t = todayISO();
       state.history = state.history || [];
       const idx = state.history.findIndex(h => h.date === t);
-      if (idx >= 0) state.history[idx] = { date: t, totalTRY: s.totalValue }; // gerçek değer: tahmini işareti kalkar
-      else state.history.push({ date: t, totalTRY: s.totalValue });
+      const snapshot = {date:t,totalTRY:s.totalValue,performance:perfSnapshot(t)};
+      if (idx >= 0) state.history[idx]=snapshot;
+      else state.history.push(snapshot);
     }
 
     let committed = JSON.stringify(state);
@@ -1916,6 +1979,456 @@
     // =========================================================================
     // RENDERING
     // =========================================================================
+    // Varlıklar ve mevduat ayrı bir değerleme kapsamıdır. Bütçe ve henüz portföye
+    // aktarılmamış poliçeler, görünüm tercihlerinden bağımsız olarak dışarıda kalır.
+    let perfRange = {choice:"all"};
+    const PERF_RANGES = [["1","1G"],["7","7G"],["30","30G"],["365","1Y"],["all","Tümü"]];
+
+    function perfFlows(end,source=state) {
+      const rows = [], warnings = new Set(), used = new Set();
+      const accounts = new Map(source.deposits.map(d=>[d.id,d]));
+      function entry(date,label,kind,amount,internal=false) {
+        if (date <= end) rows.push({date,label,kind,amount,internal});
+      }
+      for (const a of source.assets) {
+        for (const l of a.lots) {
+          if (l.date>end) continue;
+          const label=a.symbol;
+          if (l.type==="transfer") {
+            entry(l.date,label,"Konum değişikliği",0,true);
+            continue;
+          }
+          const value=Number(l.qty)*Number(l.price);
+          if (l.type==="sell") {
+            const account=accounts.get(l.depositId);
+            const move=account?.type==="daily" && account.movements?.find(m=>m.id===l.depositMoveId);
+            if (move && move.type==="deposit" && move.date===l.date && !used.has(move) &&
+                (!move.fromLotId || move.fromLotId===l.id) && Math.abs(Number(move.amount)-value)<0.005001) {
+              used.add(move);
+              entry(l.date,label+" → "+account.name,"Satıştan mevduata",Number(move.amount),true);
+            } else {
+              if (l.depositId) warnings.add("Bir satışın mevduat bağlantısı eşleşmedi. Hareketleri kontrol et.");
+              entry(l.date,label,"Satış",-value);
+            }
+          } else {
+            entry(l.date,label,"Alım",value);
+          }
+        }
+      }
+      for (const d of source.deposits) {
+        if (d.startDate>end) continue;
+        const name=d.name || d.bank || "Mevduat";
+        entry(d.startDate,name,"Mevduat açılışı",Number(d.principal));
+        if (d.type!=="daily") continue;
+        for (const m of d.movements || []) {
+          if (m.date>end || used.has(m)) continue;
+          if (m.date<d.startDate) {
+            warnings.add("Açılıştan önceki bir mevduat hareketi hesaba katılmadı.");
+            continue;
+          }
+          if (m.fromLotId) warnings.add("Bağlı satışı bulunamayan mevduat hareketi dış giriş olarak sayıldı.");
+          const out=m.type==="withdraw";
+          const kind=m.note==="Bakiye düzeltmesi" ? "Bakiye düzeltmesi" : (out?"Para çekme":"Para yatırma");
+          entry(m.date,name,kind,(out?-1:1)*Number(m.amount));
+        }
+      }
+      return {rows:rows.sort((a,b)=>a.date.localeCompare(b.date)),warnings:[...warnings]};
+    }
+
+    function perfBook(date,source=state) {
+      let assetValue=0,assetCost=0,realized=0,depositValue=0,interest=0,invalid=false,hasPositions=false;
+      for (const a of source.assets) {
+        const lots=a.lots.filter(l=>l.date<=date);
+        if (!lots.length) continue;
+        const stats=computeAssetStats({...a,lots});
+        if (stats.qty>0) hasPositions=true;
+        assetValue+=stats.value;
+        assetCost+=stats.totalCost;
+        realized+=stats.realizedPnl;
+        if (stats.issues.length) invalid=true;
+      }
+      for (const d of source.deposits) {
+        if (d.startDate>date) continue;
+        const stats=computeDepositStats(d,date);
+        depositValue+=stats.currentValue;
+        interest+=stats.accruedNet;
+        if (stats.shortage) invalid=true;
+      }
+      return {assetValue,assetCost,realized,depositValue,interest,invalid,hasPositions};
+    }
+    function perfSnapshot(date,source=state) {
+      const book=perfBook(date,source);
+      const net=perfFlows(date,source).rows.reduce((sum,r)=>sum+(r.internal?0:r.amount),0);
+      return {
+        value:book.assetValue+book.depositValue, cash:net, realized:book.realized, interest:book.interest,
+        open:book.assetValue-book.assetCost, usd:Number(source.rates.usd)||0, gram:Number(source.rates.gram)||0
+      };
+    }
+
+    // Yalnızca "Örnek Veriyi Yükle" seçildiğinde kullanılır. Kayıtlı geçmiş değişmez.
+    function performanceDemo() {
+      const demo=getDefaultState();
+      demo.history=[45,30,21,14,7,1,0].map(days=>{
+        const date=daysAgoISO(days);
+        const assets=demo.assets.map(a=>{
+          const first=a.lots[0];
+          const span=Math.max(1,daysBetween(first.date,todayISO()));
+          const currentPrice=a.currentPrice+(first.price-a.currentPrice)*Math.min(1,days/span);
+          return {...a,currentPrice};
+        });
+        const rates={...demo.rates,usd:assets.find(a=>a.symbol==="USD").currentPrice,
+          gram:assets.find(a=>a.symbol==="GRAM ALTIN").currentPrice};
+        const performance=perfSnapshot(date,{...demo,assets,rates});
+        return {date,totalTRY:performance.value,performance};
+      });
+      return demo;
+    }
+
+    function perfRecords() {
+      const today=todayISO();
+      const real=new Map();
+      for (const h of state.history) if (!h.est && h.date<today) real.set(h.date,h);
+      return [...real.values()].sort((a,b)=>a.date.localeCompare(b.date));
+    }
+
+    function perfBoundary(date,record,ledger) {
+      const book=perfBook(date);
+      if (book.invalid) return {problem:"Geçersiz satış, transfer veya para çekimi var. Önce ilgili hesabın hareketlerini kontrol et."};
+      if (!record) {
+        return {date, value:book.assetValue+book.depositValue, realized:book.realized, interest:book.interest,
+          open:book.assetValue-book.assetCost, usd:Number(state.rates.usd),gram:Number(state.rates.gram)};
+      }
+      const m=record.performance;
+      if (m) {
+        const cash=ledger.reduce((acc,r)=>acc+(!r.internal && r.date<=date?r.amount:0),0);
+        // Kayıt alındıktan sonra eski bir işlem silinirse veya geriye dönük değiştirilirse
+        // eski değer ile yeni işlem geçmişini aynı dönemde sessizce karıştırma.
+        if (Math.abs(m.cash-cash)>0.009 || Math.abs(m.realized-book.realized)>0.009 ||
+            Math.abs(m.interest-book.interest)>0.009 ||
+            Math.abs(m.value-m.open-book.assetCost-book.depositValue)>0.009) {
+          return {problem:depDate(date)+" kaydı bugünkü işlem geçmişiyle uyuşmuyor. Daha sonraki bir kayıt seç veya tüm hareketlere bak."};
+        }
+        return {date,...m};
+      }
+      if (state.policies.length || state.includePoliciesInTotal) {
+        return {problem:"Eski toplamda poliçelerin payı bilinmiyor. Yeni bir kayıt seç veya tüm hareketlere bak."};
+      }
+      const value=Number(record.totalTRY);
+      if (value < book.depositValue-0.01 || (!book.hasPositions && Math.abs(value-book.depositValue)>0.01)) {
+        return {problem:depDate(date)+" tarihli toplam, kayıtlı varlık ve mevduat hareketleriyle uyuşmuyor. Farklı bir başlangıç seç."};
+      }
+      return {date,value,legacy:true,realized:book.realized,interest:book.interest,
+        open:value-book.depositValue-book.assetCost};
+    }
+
+    function portfolioPerformance(range=perfRange) {
+      const today=todayISO(), all=range.choice==="all", custom=range.choice==="custom";
+      const end=custom ? range.end : today;
+      const records=perfRecords();
+      const saved=new Map(records.map(r=>[r.date,r]));
+      const {rows:ledger,warnings}=perfFlows(end);
+      const external=ledger.filter(r=>!r.internal);
+      if (!external.length && !records.length) return {empty:true,problem:"Varlık veya mevduat eklediğinde yatırım performansın burada görünecek."};
+      if (all && !external.length) return {empty:true,problem:"Hesaplama için kayıtlı bir yatırım hareketi bulunamadı."};
+      let start=all ? external[0].date : custom ? range.start : depISO(depDay(today)-Number(range.choice));
+      if (!all && (!saved.has(start) || (end!==today && !saved.has(end)) || start>=end)) {
+        return {problem:custom?"Bu tarih aralığı için iki geçerli kayıt seç.":depDate(start)+" tarihinde kayıt yok. Kayıtlı iki tarih seçebilir veya tüm hareketleri inceleyebilirsin."};
+      }
+      const initial=all ? {date:start,value:0,open:0,realized:0,interest:0,...perfOpeningRates(saved.get(start))} :
+        perfBoundary(start,saved.get(start),ledger);
+      const final=perfBoundary(end,saved.get(end),ledger);
+      if (initial.problem || final.problem) return {problem:initial.problem || final.problem};
+      const rows=ledger.filter(r=>all || r.date>start);
+      const span=daysBetween(start,end);
+      let inflow=0,outflow=0,capital=initial.value;
+      for (const r of rows) {
+        if (r.internal) continue;
+        if (r.amount>=0) inflow+=r.amount;
+        else outflow-=r.amount;
+        // Modified Dietz, gün sonu varsayımı. Açılış günü yatırımı tüm aralıkta çalışır.
+        if (span>0) capital+=r.amount * (daysBetween(r.date,end)/span);
+      }
+      const net=inflow-outflow, change=final.value-initial.value;
+      const profit=change-net;
+      const realized=final.realized-initial.realized;
+      const openChange=final.open-initial.open;
+      const interest=final.interest-initial.interest;
+      const mismatch=profit-realized-openChange-interest;
+      const legacy=!!(initial.legacy || final.legacy);
+      if (legacy) warnings.push("Eski kayıtta yalnız toplam değer vardı. Hesap, bugünkü işlem geçmişine göre tahmin edildi.");
+      if (rows.some(r=>r.kind==="Bakiye düzeltmesi")) warnings.push("Bakiye düzeltmeleri dışarıdan eklenen veya çekilen para sayıldı.");
+      if (Math.abs(mismatch)>0.01) warnings.push("İşlem geçmişinde açıklanamayan bir fark var. Hesap hareketlerini kontrol et.");
+      const ratio=span>0 && capital>0.005 && Math.abs(mismatch)<=0.01 ? profit/capital : null;
+      return {all,start,end,span,initial,final,rows,inflow,outflow,net,change,profit,capital,ratio,
+        realized,openChange,interest,mismatch,legacy,warnings};
+    }
+    function perfOpeningRates(record) {
+      const m=record?.performance;
+      return m ? {usd:m.usd,gram:m.gram} : {};
+    }
+
+    // Kurlar ilgili günün portföy kaydından gelir. Elle verilen kıyas değerleri
+    // varlık fiyatlarını etkilemez. Enflasyon sadece girildiği tarih çiftine aittir.
+    function perfBenchmarks(p) {
+      const refs=state.performanceRefs || {};
+      const from=refs.rates?.[p.start] || {}, to=refs.rates?.[p.end] || {};
+      function move(key) {
+        const a=from[key] ?? p.initial[key], b=to[key] ?? p.final[key];
+        return a>0 && b>0 && p.span>0 ? b/a-1 : null;
+      }
+      const inflation=refs.inflation?.[p.start+"_"+p.end];
+      const cpi=inflation==null || p.span===0 ? null : inflation/100;
+      const real=p.ratio==null || cpi==null ? null : (1+p.ratio)/(1+cpi)-1;
+      return {usd:move("usd"),gram:move("gram"),inflation:cpi,real};
+    }
+
+    function perfTone(v) { return v==null || state.privacy || Math.abs(v)<1e-10 ? "" : (v>0?"pos":"neg"); }
+    function perfMoney(v,signed=false) {
+      if (v==null || !Number.isFinite(v)) return "—";
+      if (state.privacy) return "••••••";
+      if (Math.abs(v)<0.005) return fmtMoney(0,true);
+      return signed ? fmtSigned(v,true) : fmtMoney(v,true);
+    }
+    function perfPercent(r) {
+      if (r==null || !Number.isFinite(r)) return "—";
+      if (state.privacy) return "••••";
+      return Math.abs(r)<0.00005 ? "%0,00" : fmtPct(r*100);
+    }
+    function perfRow(label,value,tone="") {
+      return `<div class="perf-row"><span>${label}</span><strong class="${tone}">${value}</strong></div>`;
+    }
+    function perfAmountRow(label,value,signed=false) {
+      return perfRow(label,perfMoney(value,signed),signed ? perfTone(value) : "");
+    }
+    function perfDates(p) {
+      return `${depDate(p.start)} – ${depDate(p.end)}${p.legacy ? " · Tahmini" : ""}`;
+    }
+    function perfControls() {
+      return `<div class="perf-filter" role="group" aria-label="Performans dönemi">
+        ${PERF_RANGES.map(([key,text])=>`<button class="${perfRange.choice===key?"selected":""}" aria-pressed="${perfRange.choice===key}" title="${key==="all"?"Kayıtlı tüm işlemler":"Son "+key+" gün"}" onclick="selectPerformance('${key}')">${text}</button>`).join("")}
+      </div>`;
+    }
+    function selectPerformance(choice) {
+      perfRange={choice};
+      renderPerformance();
+    }
+    function perfProfit(p) {
+      return `<div class="perf-heading">
+          <span class="perf-label">Yatırım kazancı</span>
+          <span class="xs muted">${perfDates(p)}</span>
+        </div>
+        <div class="perf-result">
+          <strong class="${perfTone(p.profit)}">${perfMoney(p.profit,true)}</strong>
+          ${p.ratio!=null ? `<span class="badge ${perfTone(p.ratio)}">${perfPercent(p.ratio)}</span>` : '<span class="xs muted">Oran hesaplanamadı</span>'}
+        </div>`;
+    }
+    function renderPerformance() {
+      const card=document.getElementById("performance-card");
+      const p=portfolioPerformance();
+      const header=`<div class="perf-heading"><div class="flex-gap">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+          <path d="M3 3v18h18M6 15l5-6 4 3 6-8M16 4h5v5"/>
+        </svg><strong>Portföy performansı</strong></div>
+        <button class="perf-link" onclick="openPerfPeriod()">Tarih seç ›</button>
+        </div>`;
+      if (p.problem) {
+        card.innerHTML=header + (p.empty?"":perfControls()) + `<div class="perf-empty small muted">${escapeHTML(p.problem)}</div>
+          <div class="perf-buttons">
+            ${p.empty?'<button class="btn btn-primary" onclick="openQuickAddModal()">Yatırım ekle</button>':`<button class="btn btn-secondary" onclick="selectPerformance('all')">Tüm hareketler</button>`}
+            <button class="btn btn-secondary" onclick="savePortfolioSnapshot()">Bugünü kaydet</button>
+          </div>`;
+        return;
+      }
+      card.innerHTML=header+perfControls()+perfProfit(p)+`
+        <div class="perf-summary">
+          <div><span class="perf-label">Net para girişi</span><strong>${perfMoney(p.net,true)}</strong></div>
+          <div><span class="perf-label">Portföy değişimi</span><strong>${perfMoney(p.change,true)}</strong></div>
+        </div>
+        <div class="xs muted">Varlıklar ve mevduat · TL ${p.all?"· İlk işlemden bugüne":""}</div>
+        ${p.warnings.length?`<div class="perf-callout">${escapeHTML(p.warnings[0])}</div>`:""}
+        <div class="perf-buttons">
+          <button class="btn btn-secondary" onclick="openPerfDetails('result')">Getiri detayı</button>
+          <button class="btn btn-secondary" onclick="openPerfDetails('compare')">Karşılaştır</button>
+        </div>`;
+    }
+
+    function openPerfPeriod() {
+      const records=perfRecords(), today=todayISO();
+      if (!records.length) {
+        openModal("Tarih seç",`<div class="perf-note">İki tarihi karşılaştırmak için geçmiş bir portföy kaydı gerekir. Tahmini grafik noktaları kullanılmaz. Bugünü kaydedip yarın 1G seçeneğini kullanabilirsin.</div>
+          <button class="btn btn-primary btn-block" onclick="closeModal();savePortfolioSnapshot()">Bugünü kaydet</button>`);
+        return;
+      }
+      const p=portfolioPerformance();
+      const first=records.some(h=>h.date===p.start) ? p.start : records[0].date;
+      const option=(h,current)=>`<option value="${h.date}" ${h.date===current?"selected":""}>${h.date===today?"Bugün":depDate(h.date)}${h.date!==today && !h.performance?" *":""}</option>`;
+      openModal("Dönem seç",`<div class="perf-sheet">
+        <div class="perf-note">Dönem, başlangıç kaydından sonraki hareketleri ve bitiş gününü kapsar.</div>
+        <div class="perf-grid">
+          <div class="field"><label for="perf-start">Başlangıç</label>
+            <select id="perf-start">${records.map(h=>option(h,first)).join("")}</select></div>
+          <div class="field"><label for="perf-end">Bitiş</label>
+            <select id="perf-end">${[...records,{date:today}].map(h=>option(h,p.end||today)).join("")}</select></div>
+        </div>
+        ${records.some(h=>!h.performance)?'<p class="perf-note">* Eski sürümde yalnız portföy toplamı saklandı. Bu tarihleri içeren kıyaslar tahminidir.</p>':""}
+        <div class="perf-note">Yalnız kaydedilmiş tarihler ve bugün seçilebilir. Tahmini grafik noktaları hesaba katılmaz.</div>
+        <button class="btn btn-primary btn-block" onclick="usePerfPeriod()">Dönemi göster</button>
+        <button class="btn btn-secondary btn-block" style="margin-top:8px" onclick="closeModal();savePortfolioSnapshot()">Bugünü kaydet</button>
+      </div>`);
+    }
+    function usePerfPeriod() {
+      const start=depInput("perf-start"),end=depInput("perf-end");
+      if (!start || !end || start>=end) {showToast("Bitiş günü başlangıçtan sonra olmalı.");return;}
+      perfRange={choice:"custom",start,end};
+      closeModal();
+      renderPerformance();
+    }
+    function perfDetailsResult(p) {
+      const delta=(v)=>perfMoney(v,true);
+      return `
+        <div class="perf-table">
+          ${perfAmountRow("Başlangıç değeri",p.initial.value)}
+          ${perfAmountRow("Net para girişi",p.net,true)}
+          ${perfAmountRow("Yatırım kazancı",p.profit,true)}
+          ${perfAmountRow("Bitiş değeri",p.final.value)}
+        </div>
+        <strong class="small">Kazanç nereden geldi?</strong>
+        <div class="perf-table">
+          ${perfAmountRow("Satışlardan gerçekleşen K/Z",p.realized,true)}
+          ${perfAmountRow(p.all?"Açık pozisyon K/Z":"Açık pozisyon K/Z değişimi",p.openChange,true)}
+          ${perfAmountRow("Birikmiş net mevduat faizi",p.interest,true)}
+          ${Math.abs(p.mismatch)>=0.005?perfAmountRow("İşlem farkı",p.mismatch,true):""}
+        </div>
+        ${!p.all?`<div class="perf-note">Satış öncesinde biriken kazanç, satış sırasında gerçekleşen kâra geçer. Açık pozisyonların başlangıç farkı ${delta(p.initial.open)}, bitiş farkı ${delta(p.final.open)}.</div>`:""}
+        ${p.warnings.map(w=>`<div class="perf-callout">${escapeHTML(w)}</div>`).join("")}
+        ${p.ratio==null?'<p class="perf-note">Oran için en az bir gün, pozitif ağırlıklı sermaye ve tutarlı bakiyeler gerekir.</p>':""}
+        <details class="perf-help">
+          <summary>Nasıl hesaplanıyor?</summary>
+          <p>Yatırım kazancı, bitiş değerinden başlangıç değeri ve net para girişi çıkarılarak bulunur. Kapsam TL cinsinden varlıklar ve mevduattır. Bütçe, hedefler ve henüz varlığa çevrilmemiş poliçeler hariçtir.</p>
+          <p>Yüzde, Modified Dietz yöntemiyle hesaplanan yaklaşık dönem getirisidir. Para hareketleri gün sonunda yapılmış kabul edilir ve kalan gün sayısına göre ağırlıklandırılır. Ağırlıklı sermaye ${perfMoney(p.capital)}.</p>
+          <p>Tümü seçeneğinde hesaplama ilk kayıtlı yatırımın öncesinde sıfırdan başlar. Silinmiş yatırım hareketleri dahil edilemez. Kayıt tarihleri arasında fiyat tahmini yapılmaz.</p>
+        </details>`;
+    }
+    function perfDetailsFlows(p) {
+      const internal=p.rows.filter(r=>r.internal).length;
+      return `<div class="perf-table">
+          ${perfAmountRow("Para girişi",p.inflow)}
+          ${perfAmountRow("Para çıkışı",p.outflow)}
+          ${perfAmountRow("Net para girişi",p.net,true)}
+        </div>
+        <div class="perf-note">Alımlar ve mevduata yatırılan tutarlar giriş, satışlar ve çekimler çıkış sayılır. Konum değişiklikleri ve mevduata bağlı satışlar hariçtir.</div>
+        ${internal?`<div class="perf-callout">${internal} iç aktarım net para girişini değiştirmedi.</div>`:""}
+        ${[...p.rows].reverse().map(r=>`<div class="perf-row">
+          <div class="perf-flow"><strong>${state.privacy?"••••":escapeHTML(r.label)}</strong>
+            <small>${depDate(r.date)} · ${r.kind}</small></div>
+          <strong class="${r.internal?"muted":perfTone(r.amount)}">${r.internal?"İç aktarım":perfMoney(r.amount,true)}</strong>
+        </div>`).join("") || '<div class="perf-note">Bu dönemde işlem yok.</div>'}`;
+    }
+
+    function perfCompareView(p) {
+      const b=perfBenchmarks(p);
+      const values=[["Portföy",p.ratio],["Dolar / TL",b.usd],["Gram altın / TL",b.gram],["Dönem enflasyonu",b.inflation]];
+      const max=Math.max(0.0001,...values.map(([,v])=>Math.abs(v||0)));
+      const bars=values.map(([name,value],idx)=>{
+        const width=Math.abs(value||0)/max*100;
+        const fill=idx===0?"var(--accent)":value<0?"var(--red)":"var(--blue)";
+        const bar=`<i style="width:${width}%;background:${fill};${value<0?"margin-left:auto;":""}"></i>`;
+        return `<div class="perf-heading small" style="margin:10px 0 6px"><span>${name}</span>
+          <b>${value==null?(idx===0?"Hesaplanamadı":"Veri yok"):perfPercent(value)}</b></div>
+          ${!state.privacy?`<div class="perf-bar" aria-hidden="true"><div>${value<0?bar:""}</div><div>${value>0?bar:""}</div></div>`:""}`;
+      }).join("");
+      const relative=(other)=>p.ratio!=null && other!=null && other>-1 ? (1+p.ratio)/(1+other)-1 : null;
+      const line=(label,value)=>perfRow(label,perfPercent(value),perfTone(value));
+      return `<div class="perf-note">Aynı tarihlerdeki TL bazlı değişimler</div>
+        ${bars}
+        <div class="perf-table">
+          ${line("Dolar karşısında",relative(b.usd))}
+          ${line("Gram altın karşısında",relative(b.gram))}
+          ${line("Enflasyondan arındırılmış",b.real)}
+        </div>
+        <div class="perf-note">Dolar ve gram altın için kaydedilen fiyatlar kullanılır. Aynı dönemin toplam enflasyonunu elle girebilirsin. Eksik veriler boş bırakılır.</div>
+        ${p.span>0?'<button class="btn btn-secondary btn-block" onclick="openPerfReference()">Kıyas değerlerini düzenle</button>':depHint("Karşılaştırma için iki farklı tarih gerekiyor.")}
+        <details class="perf-help"><summary>Karşılaştırmayı nasıl okumalıyım?</summary>
+          <p>Örneğin portföy %10, fiyatlar %5 yükselirse alım gücündeki artış yaklaşık %4,76 olur. Hesapta 1,10 sayısı 1,05’e bölünüp sonuçtan 1 çıkarılır. Aynı yöntem kur ve altın için de kullanılır.</p>
+          <p>Getiri oranı, hareketlerin dönem içindeki zamanlamasına göre yaklaşık hesaplanır. Kıyaslar portföyde kayıtlı veya elle girilen fiyatlara dayanır.</p>
+        </details>`;
+    }
+
+    function openPerfDetails(tab="result") {
+      const p=portfolioPerformance();
+      if (p.problem) { closeModal();renderPerformance();return; }
+      const tabs=[["result","Getiri"],["flows","Nakit akışı"],["compare","Karşılaştır"]];
+      openModal("Portföy performansı",`<div class="perf-sheet">
+        ${perfProfit(p)}
+        <div class="perf-tabs">${tabs.map(([key,label])=>`<button class="${tab===key?"selected":""}" aria-pressed="${tab===key}" onclick="openPerfDetails('${key}')">${label}</button>`).join("")}</div>
+        ${tab==="result" ? perfDetailsResult(p) : tab==="flows" ? perfDetailsFlows(p) : perfCompareView(p)}
+      </div>`);
+    }
+
+    function openPerfReference() {
+      const p=portfolioPerformance();
+      if (p.problem || p.span===0) return;
+      const refs=state.performanceRefs || {};
+      function section(key,label) {
+        const fields=[["from",p.initial],["to",p.final]];
+        return `<div class="small" style="margin-bottom:7px"><b>${label}</b></div><div class="perf-grid">
+          ${fields.map(([side,point])=>{
+            const v=refs.rates?.[point.date]?.[key];
+            const hint=point[key]>0?fmtNum(point[key],6):"Veri yok";
+            return depField("ref-"+key+"-"+side,depDate(point.date),v,`type="number" step="any" min="0" inputmode="decimal" placeholder="${hint}"`);
+          }).join("")}
+        </div>`;
+      }
+      const pair=p.start+"_"+p.end;
+      openModal("Kıyas değerleri",`<div class="perf-sheet">
+        <p class="perf-note">Silik rakamlar kayıtlı fiyatlardır. Bir alanı boş bırakırsan o günün kayıtlı fiyatı kullanılır. Girdiğin değerler yalnızca kıyaslamayı etkiler.</p>
+        ${section("usd","1 dolar (₺)")}
+        ${section("gram","1 gram altın (₺)")}
+        ${depField("ref-inflation","Toplam enflasyon (%) · "+depDate(p.start)+" – "+depDate(p.end),refs.inflation?.[pair],
+          'type="number" step="any" placeholder="Örn. 2,5"')}
+        <div class="perf-note">Seçtiğin tarih aralığının toplam değişimini gir. Aynı dönem için veri yoksa boş bırak.</div>
+        <div class="perf-buttons">
+          <button class="btn btn-secondary" onclick="openPerfDetails('compare')">Vazgeç</button>
+          <button class="btn btn-primary" onclick="savePerfReference('${p.start}','${p.end}')">Kaydet</button>
+        </div>
+      </div>`);
+    }
+
+    function savePerfReference(start,end) {
+      const p=portfolioPerformance();
+      if (p.problem || p.start!==start || p.end!==end) {showToast("Dönem değişti. Tarihleri yeniden seç.");return;}
+      const refs=JSON.parse(JSON.stringify(state.performanceRefs || {rates:{},inflation:{}}));
+      function number(id,isRate) {
+        const field=document.getElementById(id);
+        const raw=depInput(id);
+        if (field.validity?.badInput) throw new Error("Sayısal değer gir.");
+        if (!raw) return null;
+        const n=Number(raw);
+        if (!Number.isFinite(n) || n<=(isRate?0:-100)) throw new Error(isRate?"Fiyat sıfırdan büyük olmalı.":"Enflasyon −%100’den büyük olmalı.");
+        return n;
+      }
+      try {
+        for (const [side,date] of [["from",start],["to",end]]) {
+          const rates={};
+          for (const key of ["usd","gram"]) {
+            const n=number("ref-"+key+"-"+side,true);
+            if(n!=null) rates[key]=n;
+          }
+          if (Object.keys(rates).length) refs.rates[date]=rates;
+          else delete refs.rates[date];
+        }
+        const inflation=number("ref-inflation",false);
+        const pair=start+"_"+end;
+        if (inflation!=null) refs.inflation[pair]=inflation;
+        else delete refs.inflation[pair];
+      } catch(err) { showToast(err.message);return; }
+      if (!Object.keys(refs.rates).length && !Object.keys(refs.inflation).length) delete state.performanceRefs;
+      else state.performanceRefs=refs;
+      if (!saveState()) return;
+      openPerfDetails("compare");
+      showToast("Kıyas değerleri kaydedildi.");
+    }
+
     function renderAll() {
       document.documentElement.setAttribute("data-theme", state.theme || "dark");
       const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -1944,7 +2457,7 @@
       document.getElementById("hero-cost").textContent = fmtMoney(summary.totalCost);
       const badge = document.getElementById("hero-pnl-badge");
       badge.className = "badge num " + (summary.totalPnl >= 0 ? "pos" : "neg");
-      badge.textContent = `${fmtSigned(summary.totalPnl)} (${fmtPct(summary.totalPnlPct)})`;
+      badge.textContent = state.privacy ? "••••••" : `Maliyet farkı ${fmtSigned(summary.totalPnl)} (${fmtPct(summary.totalPnlPct)})`;
       const hasSells = state.assets.some(a => (a.lots || []).some(l => l.type === "sell"));
       document.getElementById("hero-realized-row").style.display = hasSells ? "block" : "none";
       const realEl = document.getElementById("hero-realized");
@@ -1992,6 +2505,7 @@
         </div>
       `;
 
+      renderPerformance();
       renderHistoryChart(summary.totalValue);
 
       const locs = Object.entries(summary.byLocation).sort((a, b) => b[1] - a[1]);
@@ -2128,7 +2642,7 @@
         const diff = _chartFirstVal > 0 ? ((c.totalTRY - _chartFirstVal) / _chartFirstVal) * 100 : 0;
         pctEl.className = "xs num " + (diff >= 0 ? "pos" : "neg");
         pctEl.style.fontWeight = "700";
-        pctEl.textContent = fmtPct(diff);
+        pctEl.textContent = state.privacy ? "••••" : "Bakiye " + fmtPct(diff);
       }
       if (guide) {
         guide.setAttribute("x1", c.x.toFixed(1));
@@ -2219,7 +2733,7 @@
           </div>
           <div style="text-align:right;">
             <div id="chart-rd-val" class="num" style="font-weight:800; font-size:14px;">${fmtMoney(last.totalTRY)}</div>
-            <div id="chart-rd-pct" class="xs num ${diffPct >= 0 ? 'pos' : 'neg'}" style="font-weight:700;">${fmtPct(diffPct)}</div>
+            <div id="chart-rd-pct" class="xs num ${diffPct >= 0 ? 'pos' : 'neg'}" style="font-weight:700;">${state.privacy ? "••••" : "Bakiye " + fmtPct(diffPct)}</div>
           </div>
         </div>
         <svg id="history-svg" class="line-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"
@@ -2245,7 +2759,7 @@
         </div>
         ${hasEst ? `
           <div class="flex-between xs muted" style="margin-top:4px; gap:8px;">
-            <span>- - - Tahmini (alış fiyatlarından, mevduat faizi hariç)</span>
+            <span>- - - Tahmini değer · işlem fiyatlarına göre</span>
             ${savedEst ? `<button class="btn btn-secondary btn-sm" style="padding:2px 7px; font-size:10.5px;" onclick="clearEstimatedHistory()">Tahminleri kaldır</button>` : ""}
           </div>` : ""}
       `;
@@ -4169,13 +4683,8 @@
     }
 
     function savePortfolioSnapshot() {
-      const s = computePortfolioSummary();
-      const t = todayISO();
-      const idx = state.history.findIndex(h => h.date === t);
-      if (idx >= 0) state.history[idx] = { date: t, totalTRY: s.totalValue };
-      else state.history.push({ date: t, totalTRY: s.totalValue });
       if (!saveState()) return;
-      showToast("Bugünkü portföy değeri grafiğe kaydedildi.");
+      showToast("Bugünkü portföy değeri, dolar ve gram altın fiyatı kaydedildi.");
     }
 
     // =========================================================================
@@ -5180,6 +5689,7 @@ function doPost(e) {
         ["Mevduat hareketi",d.deposits.reduce((n,a)=>n+(a.movements?.length || 0),0)],
         ["Bütçe kaydı",d.budget.length], ["Hedef",d.goals.length], ["Poliçe",d.policies.length],
         ["Prim ödemesi",d.policies.reduce((n,p)=>n+(p.payments?.length || 0),0)],
+        ["Kıyas girdisi",Object.keys(d.performanceRefs?.rates || {}).length + Object.keys(d.performanceRefs?.inflation || {}).length],
         ["Geçmiş",d.history.length]
       ];
     }
@@ -5340,7 +5850,7 @@ function doPost(e) {
           && sameBase && driveCfg.dirty && hasLocal);
         const receive = mode === "remote" || (!pending && !empty && mode !== "send" && !localChanged
           && (!hasLocal || (hasBase && rev > driveCfg.remoteRev
-            && recordCounts(data).slice(0,-1).some(([,count])=>count>0))));
+            && recordCounts(data).slice(0,-2).some(([,count])=>count>0))));
         if (!send && !receive) {
           openConflictModal(data,rev,empty);
           return;
@@ -5470,7 +5980,7 @@ function doPost(e) {
       } catch (err) { showToast("Yedek yüklenmedi. " + storageMessage(err)); }
     }
     function resetDemoData() {
-      previewReplacement(getDefaultState(),"BirikimPro örnek portföyü","Örnek veriden önce","Örneği yükle","Örnek veriyi yükle");
+      previewReplacement(performanceDemo(),"BirikimPro örnek portföyü · Temsili fiyatlar","Örnek veriden önce","Örneği yükle","Örnek veriyi yükle");
     }
     function clearAllData() {
       previewReplacement({...getEmptyState(),locations:getLocations()},"Konum listesi ve yerel yedekler korunur.",
@@ -5492,7 +6002,7 @@ function doPost(e) {
           changes.push([type,name,side]);
         }
       }
-      for (const [key,type] of [["rates","Kurlar"],["history","Portföy geçmişi"],["budgetLimits","Bütçe limitleri"],
+      for (const [key,type] of [["rates","Kurlar"],["performanceRefs","Performans kıyasları"],["history","Portföy geçmişi"],["budgetLimits","Bütçe limitleri"],
           ["budgetCategories","Bütçe kategorileri"],["locations","Konumlar"],["includePoliciesInTotal","Poliçelerin toplama katılması"]]) {
         if (stableStringify(state[key]) !== stableStringify(other[key])) changes.push([type,"","İçerik farklı"]);
       }
