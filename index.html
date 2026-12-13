@@ -741,6 +741,47 @@
       .an-ranges button { font-size:11px; }
     }
 
+    .bottom-nav {grid-template-columns:repeat(6,minmax(0,1fr))}
+    .nav-item {min-width:0;min-height:46px;font-size:10.5px}
+    .bp-tabs {grid-template-columns:1fr 1.15fr 1fr}
+    .an-tabs {grid-template-columns:.85fr 1.35fr 1fr .8fr}
+    #bp-actual .card-header {gap:7px;flex-wrap:wrap}
+    .bp-period {display:flex;align-items:center;gap:10px;margin:12px 0;justify-content:space-between}
+    .bp-period>div {flex:1;text-align:center;min-width:0}
+    .bp-period label {font-size:11px;color:var(--muted);font-weight:600}
+    .bp-period .input,.dep-form input[type=month] {width:100%;min-width:0;min-height:42px;appearance:none;padding:9px 6px;font-size:15px}
+    .bp-period .input {text-align:center;margin-top:4px;background:var(--card-2)}
+    .bp-period .icon-btn {font-size:20px;margin-top:16px;flex-shrink:0}
+    .bp-period .icon-btn:disabled {opacity:.3}
+    .bp-chips {grid-template-columns:repeat(4,minmax(0,1fr))}
+    .bp-col {display:grid;grid-template-columns:.94fr 1.08fr 1.08fr;text-align:right;align-items:center;gap:4px;width:100%;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+    .bp-col>*:first-child {text-align:left}
+    .bp-head {font-size:11px;color:var(--muted);font-weight:650;margin:14px 0 7px}
+    .bp-line {cursor:pointer;font-family:inherit;background:none;color:var(--text);border:0;padding:12px 0;border-top:1px solid var(--border)}
+    .bp-line:active,.bp-item:active {background:var(--card-2)}
+    .bp-line span:first-child {font-weight:600}
+    .price-line {grid-template-columns:.75fr 1fr 1.15fr}
+    .price-line small {display:block;font-size:10.5px;color:var(--muted);margin-top:4px}
+    .bp-item {gap:6px}
+    .bp-item b {max-width:43%;text-align:right}
+    .bp-intro {text-align:center;padding:16px 10px 7px;background:var(--card-2);border-radius:12px}
+    .bp-add {display:grid;grid-template-columns:.8fr 1fr 1.12fr;gap:6px;margin-top:12px}
+    .bp-add .btn {font-size:12px;padding:10px 3px;min-height:40px}
+    .bp-check {display:flex;gap:10px;align-items:center;border-top:1px solid var(--border);padding:14px 0 5px;font-size:13px}
+    .bp-check input {width:18px;height:18px;accent-color:var(--accent);flex-shrink:0}
+    @media(max-width:390px) {
+      .nav-item {font-size:10px;letter-spacing:-.25px}
+      #page-budget .card {padding:12px}
+      .bp-add .btn,.bp-col {font-size:11.5px}
+      .bp-head,.price-line small {font-size:10px}
+      .nav-fab {width:41px;height:41px}
+    }
+    @media(max-width:340px) {
+      .nav-item {font-size:9px}
+      .an-tabs button,.bp-tabs button {font-size:11px}
+      .bp-add .btn {font-size:10.5px}
+    }
+
   </style>
 </head>
 <body>
@@ -843,7 +884,7 @@
       <section class="card">
         <div class="card-header">
           <div class="card-title">💸 Bu Ay Bütçe & Tasarruf</div>
-          <button class="btn btn-secondary btn-sm" onclick="switchTab('budget')">Bütçeye Git →</button>
+          <button class="btn btn-secondary btn-sm" onclick="goBudget()">Bütçeye Git →</button>
         </div>
         <div class="grid-3" id="home-budget-grid"></div>
         <div style="margin-top:10px;">
@@ -913,10 +954,15 @@
         <button class="btn btn-primary btn-sm" onclick="openPlan()">+ Plan ekle</button></div>
       <div id="cal-tabs" class="cal-tabs" role="group" aria-label="Takvim görünümleri"></div>
       <div id="cal-body"></div>
+      <div class="grid-2"><button class="btn btn-secondary btn-sm" onclick="goBudget('actual',calTab==='month'?calMonth:undefined)">Bütçeye git</button>
+      <button class="btn btn-secondary btn-sm" onclick="goBudget('plan')">Birikim planı ›</button></div>
     </main>
 
     <!-- PAGE: BUDGET & GOALS -->
-    <main id="page-budget" class="page">
+    <main id="page-budget" class="page performance">
+      <div id="bp-tabs" class="cal-tabs bp-tabs" role="group" aria-label="Bütçe görünümleri"></div>
+      <div id="bp-extra"></div>
+      <div id="bp-actual">
       <div class="card">
         <div class="card-header">
           <div class="card-title">💸 Aylık Gelir / Gider</div>
@@ -934,7 +980,10 @@
           <button class="btn btn-secondary btn-sm" onclick="shiftBudgetMonth(1)">Sonraki ›</button>
         </div>
         <div class="grid-3" id="budget-top-stats"></div>
-        <button class="btn btn-secondary btn-sm btn-block" style="margin-top:10px" onclick="showCalendar('cash')">Önümüzdeki 30 günü görüntüle ›</button>
+        <div class="perf-buttons">
+          <button class="btn btn-secondary btn-sm" onclick="showCalendar('cash')">30 günlük takvim ›</button>
+          <button class="btn btn-blue btn-sm" onclick="bpTab('plan')">Ne biriktiririm? ›</button>
+        </div>
         <div class="flex-between" style="margin-top:12px; margin-bottom:6px;">
           <span class="xs muted" style="font-weight:700;">GİDER KATEGORİLERİ</span>
           <button class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:11px;" onclick="openBudgetCategoryModal()">🏷️ Kategoriler & Limitler</button>
@@ -948,6 +997,7 @@
         </div>
         <div class="xs muted" style="margin-bottom:6px;">Düzenlemek için harekete dokun.</div>
         <div id="budget-tx-list"></div>
+        <div id="bp-close"></div>
       </div>
 
       <div class="card">
@@ -956,6 +1006,7 @@
           <button class="btn btn-primary btn-sm" onclick="openGoalModal()">+ Hedef Ekle</button>
         </div>
         <div id="goals-list"></div>
+      </div>
       </div>
     </main>
 
@@ -1088,6 +1139,9 @@
       </button>
       <button class="nav-item" onclick="openQuickAddModal()">
         <div class="nav-fab">+</div><span>Ekle</span>
+      </button>
+      <button class="nav-item" data-tab="budget" onclick="goBudget()">
+        <span class="nav-ico">💸</span><span>Bütçe</span>
       </button>
       <button class="nav-item" data-tab="deposits" onclick="switchTab('deposits')">
         <span class="nav-ico">🏦</span><span>Mevduat</span>
@@ -1451,6 +1505,17 @@
         check(isRecord(h.performance) && ["value","cash","realized","open","interest","usd","gram"]
           .every(k=>Number.isFinite(h.performance[k])), "performans kaydı");
       }
+      if (data.budgetPlan!==undefined) {
+        check(isRecord(data.budgetPlan) && typeof data.budgetPlan.calendar==="boolean","birikim planı");
+        rows(data.budgetPlan.items,"Plan kalemi",i=> string(i.title) && oneOf(i.kind,["income","fixed","extra","total"]) &&
+          Number.isFinite(i.amount) && i.amount>0 && string(i.start) && date(i.start+"-01") &&
+          (i.end==="" || (string(i.end) && date(i.end+"-01") && i.end>=i.start)));
+        const totals=data.budgetPlan.items.filter(i=>i.kind==="total").sort((a,b)=>a.start.localeCompare(b.start));
+        check(totals.every((v,i)=>!i || totals[i-1].end && totals[i-1].end<v.start),"aynı ay için iki toplam gider");
+      }
+      if (data.monthClosings!==undefined) check(isRecord(data.monthClosings) && Object.entries(data.monthClosings).every(([m,r])=>
+        date(m+"-01") && isRecord(r) && date(r.closedOn) && Number.isSafeInteger(r.count) && r.count>=0 &&
+        [r.income,r.expense].every(v=>Number.isFinite(v)&&v>=0)),"ay kapanışı");
       if (data.cpiMonthly!==undefined) {
         check(isRecord(data.cpiMonthly) && Object.entries(data.cpiMonthly).every(([ym,e])=>
           /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(ym) && isRecord(e) && Number.isFinite(e.rate) &&
@@ -2319,7 +2384,7 @@
     // Yerleşik oranlar portföye yazılmaz. Kullanıcı kayıtları ayrı yedeklenir.
     const CPI_URL="https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB%2BTR/Main%2BMenu/Istatistikler/Enflasyon%2BVerileri/Tuketici%2BFiyatlari";
     const CPI_BASE=Object.freeze({"2026-11":1.11,"2026-10":2.58,"2026-09":1.84,"2026-08":1.84,"2026-07":1.78,"2026-06":0.99,"2026-05":1.71,"2026-04":4.18,"2026-03":1.94,"2026-02":2.96,"2026-01":4.84,"2025-12":0.89,"2025-11":0.87,"2025-10":2.55,"2025-09":3.23,"2025-08":2.04,"2025-07":2.06,"2025-06":1.37,"2025-05":1.53,"2025-04":3.0,"2025-03":2.46,"2025-02":2.27,"2025-01":5.03,"2024-12":1.03,"2024-11":2.24,"2024-10":2.88,"2024-09":2.97,"2024-08":2.47,"2024-07":3.23,"2024-06":1.64,"2024-05":3.37,"2024-04":3.18,"2024-03":3.16,"2024-02":4.53,"2024-01":6.7,"2023-12":2.93,"2023-11":3.28,"2023-10":3.43,"2023-09":4.75,"2023-08":9.09,"2023-07":9.49,"2023-06":3.92,"2023-05":0.04,"2023-04":2.39,"2023-03":2.29,"2023-02":3.15,"2023-01":6.65,"2022-12":1.18,"2022-11":2.88,"2022-10":3.54,"2022-09":3.08,"2022-08":1.46,"2022-07":2.37,"2022-06":4.95,"2022-05":2.98,"2022-04":7.25,"2022-03":5.46,"2022-02":4.81,"2022-01":11.1,"2021-12":13.58});
-    const AN_TABS=[["returns","Getiri"],["report","Aylık karne"],["archive","TÜFE arşivi"]];
+    const AN_TABS=[["returns","Getiri"],["report","Aylık karne"],["prices","Ay sonu"],["archive","TÜFE"]];
     let anTab="returns", anEnd="", anRange="1", archiveYear=null;
     function cpiEnd(ym) { return ym+"-"+calDays(ym); }
     function cpiLast() { return shiftMonth(todayISO().slice(0,7),-1); }
@@ -2385,7 +2450,7 @@
         renderPerformance();
         renderHistoryChart((summary||computePortfolioSummary()).totalValue);
         extra.innerHTML=`<button class="btn btn-secondary btn-block" onclick="anView('report')">Aylık karne ve reel getiri ›</button>`;
-      } else extra.innerHTML=anTab==="report"?anReport():anArchive();
+      } else extra.innerHTML=anTab==="report"?anReport():anTab==="prices"?priceView():anArchive();
     }
     function anPick(end,range=anRange,top=false) {
       if (end>cpiLast() || end<"1001-01") return;
@@ -2426,7 +2491,7 @@
       if (r.missing.length) issues.push("Portföy kaydı eksik · "+r.missing.map(depDate).join(", "));
       else if (r.p.problem) issues.push(r.p.problem);
       else if (r.ratio==null) issues.push("Dönem getirisi hesaplanamadı. İşlemleri ve başlangıç bakiyeni kontrol et.");
-      const b=r.p&&!r.p.problem?perfBenchmarks(r.p):{};
+      const b=priceComparison(r);
       const years=Number(end.slice(0,4));
       const row=(label,v)=>perfRow(label,anPct(v),perfTone(v));
       const periods=[["1","1 ay"],["3","3 ay"],["6","6 ay"],["12","12 ay"],["ytd","Yıl başı"]];
@@ -2459,7 +2524,8 @@
           ${perfRow("Bileşik TÜFE",anPct(r.cpi.ratio))}
           ${row("Dolar / TL",b.usd)}
           ${row("Gram altın / TL",b.gram)}
-        </div>
+      </div>
+      <button class="perf-link" onclick="anView('prices')">Ay sonu fiyatları ve kaynaklar ›</button>
         ${anExplanation(r)}
         <p class="perf-note">${depDate(r.a)} – ${depDate(r.b)} · Varlıklar ve mevduat</p>
         ${r.p&&!r.p.problem?`<button class="btn btn-secondary btn-block btn-sm" onclick="anOpenPeriod('${r.a}','${r.b}')">Dönem hareketlerini incele ›</button>`:""}
@@ -2496,7 +2562,7 @@
       return `<section class="card"><div class="perf-heading"><strong>Aylık TÜFE</strong><button class="perf-link" onclick="openCpi('${last}')">Son ayı düzenle ›</button></div>
         <p class="perf-note">Son kayıt · ${monthLabel(cpiLatest())}<br>Bir ayı seçerek oranı girebilir veya düzeltebilirsin.</p>
         <button class="btn btn-secondary btn-sm btn-block" onclick="cpiFetch()">TCMB’den güncelle</button>
-        <div class="perf-note" id="cpi-status" role="status">Güncelleme için Apps Script v3.1 gerekir. Elle giriş her sürümde çalışır.</div>
+        <div class="perf-note" id="cpi-status" role="status">TÜFE güncellemesi Apps Script v3.1 ve v3.2 ile çalışır. Elle giriş için kurulum gerekmez.</div>
         <div class="an-month">
           <button class="icon-btn" aria-label="Önceki arşiv yılı" onclick="anOpenYear(${year-1})">‹</button>
           <strong>${year}</strong>
@@ -2546,7 +2612,7 @@
       if (cpiLoading) return;
       const status=document.getElementById("cpi-status");
       if (!driveCfg.url || !driveCfg.key) {
-        status.textContent="Bağlantı yok. Elle girmek için aşağıdan ayı seç. TCMB güncellemesi için Ayarlar’da Apps Script v3.1 kurulumu gerekir.";
+        status.textContent="Bağlantı yok. Elle girmek için aşağıdan ayı seç. TCMB güncellemesi için Ayarlar’da Apps Script v3.1 veya v3.2 kurulumu gerekir.";
         return;
       }
       const seq=_editSeq;
@@ -2559,7 +2625,7 @@
         if (activeTab!=="analysis" || anTab!=="archive" || document.getElementById("modal-backdrop").classList.contains("open")) return;
         if (_editSeq!==seq) {showToast("Kayıtlar değişti. TÜFE verilerini tekrar kontrol et.");return;}
         if (!json?.ok || !isRecord(json.cpi)) {
-          status.textContent="TÜFE yanıtı alınamadı. Ayarlar’daki Kurulum Kodu ile mevcut Apps Script dağıtımını v3.1’e güncelle veya değeri elle gir.";
+          status.textContent="TÜFE yanıtı alınamadı. Ayarlar’daki Kurulum Kodu ile mevcut Apps Script dağıtımını v3.1 veya v3.2’ye güncelle veya değeri elle gir.";
           return;
         }
         const updates={},oldest=Object.keys(CPI_BASE).sort()[0];
@@ -2585,11 +2651,158 @@
     }
 
 
+    // Arşiv yalnızca kamuya açık kapanışları içerir. Kalıcı düzeltmeler performanceRefs ile eşitlenir.
+    const PRICE_BASE=Object.freeze({"2025-11":{"usd":42.3547,"usdDay":"2025-11-28","gram":5766.85,"gramDay":"2025-11-28"},"2025-12":{"usd":42.8457,"usdDay":"2025-12-31","gram":5944.54,"gramDay":"2025-12-31"},"2026-01":{"usd":43.3414,"usdDay":"2026-01-30","gram":6787.82,"gramDay":"2026-01-30"},"2026-02":{"usd":43.8,"usdDay":"2026-02-27","gram":7438.04,"gramDay":"2026-02-27"},"2026-03":{"usd":44.3961,"usdDay":"2026-03-31","gram":6659.16,"gramDay":"2026-03-31"},"2026-04":{"usd":44.9692,"usdDay":"2026-04-30","gram":6699.9,"gramDay":"2026-04-30"},"2026-05":{"usd":45.6312,"usdDay":"2026-05-25","gram":6674.9,"gramDay":"2026-05-29"},"2026-06":{"usd":46.5747,"usdDay":"2026-06-30","gram":5997.11,"gramDay":"2026-06-30"},"2026-07":{"usd":47.3452,"usdDay":"2026-07-31","gram":6162.76,"gramDay":"2026-07-31"},"2026-08":{"usd":48.1745,"usdDay":"2026-08-31","gram":6884.79,"gramDay":"2026-08-31"},"2026-09":{"usd":48.9303,"usdDay":"2026-09-30","gram":6533.88,"gramDay":"2026-09-30"},"2026-10":{"usd":49.7747,"usdDay":"2026-10-30","gram":6221.33,"gramDay":"2026-10-30"},"2026-11":{"usd":50.7195,"usdDay":"2026-11-30","gram":5901.87,"gramDay":"2026-11-30"}});
+    const PRICE_CACHE="birikimpro_mid_prices_v1";
+    let priceYear=null,priceBusy=false,priceMessage="",priceLastTry=0;
+    function priceFilter(book){
+      const out={};
+      if(!isRecord(book)) return out;
+      for(const [m,row] of Object.entries(book)) {
+        if(!bpMonth(m)||m>cpiLast()||!isRecord(row)||m<"2026-12") continue;
+        const r={};
+        for(const k of ["usd","gram"]){
+          const date=row[k+"Day"];
+          if(typeof date!=="string" || !date.startsWith(m+"-") || !/^\d{4}-\d\d-\d\d$/.test(date) ||
+             !Number.isFinite(depDay(date))||depISO(depDay(date))!==date || date>cpiEnd(m) || daysBetween(date,cpiEnd(m))>11 ||
+             !Number.isFinite(row[k]) || row[k]<=0) continue;
+          r[k]=row[k]; r[k+"Day"]=date;
+        }
+        if(r.usd||r.gram) out[m]=r;
+      }
+      return out;
+    }
+    function priceLoad(){
+      try{return priceFilter(JSON.parse(localStorage.getItem(PRICE_CACHE)||"{}"));}catch{return {};}
+    }
+    let priceBook=priceLoad();
+    function priceData(m){return PRICE_BASE[m]||priceBook[m]||{};}
+    function monthBenchmark(date,k){
+      const m=date?.slice(0,7);
+      return m&&date===cpiEnd(m)&&m<=cpiLast()?priceData(m)[k]:undefined;
+    }
+    function pricePoint(m,k) {
+      const day=cpiEnd(m),manual=state.performanceRefs?.rates?.[day]?.[k],row=priceData(m);
+      if(manual>0)return {value:manual,origin:"Elle girildi",day};
+      if(row[k]>0)return {value:row[k],origin:k==="usd"?"TCMB":"Piyasadöviz",day:row[k+"Day"]};
+      const snap=state.history.find(h=>!h.est&&h.date===day)?.performance?.[k];
+      return snap>0?{value:snap,origin:"Cihaz kaydı",day}:{value:null,origin:"Eksik",day};
+    }
+    function priceReady(m) {
+      const overrides=state.performanceRefs?.rates?.[cpiEnd(m)]||{},r=priceData(m);
+      return (overrides.usd||r.usd)>0&&(overrides.gram||r.gram)>0;
+    }
+    function priceComparison(r){
+      const a=r.a.slice(0,7),b=r.b.slice(0,7);
+      function move(k){
+        const from=pricePoint(a,k).value,to=pricePoint(b,k).value;
+        return from>0&&to>0?to/from-1:null;
+      }
+      return {usd:move("usd"),gram:move("gram")};
+    }
+    function priceChangeYear(delta){
+      const last=Number(cpiLast().slice(0,4)),year=(priceYear||last)+delta;
+      if(year<1001||year>last) return;
+      priceYear=year;renderAnalysis();
+    }
+    function priceVal(m,k){
+      const p=pricePoint(m,k);
+      return `<span>${p.value==null?"—":state.privacy?"••••":"₺"+p.value.toLocaleString("tr-TR",{minimumFractionDigits:k==="usd"?4:2,maximumFractionDigits:k==="usd"?4:2})}<small>${p.origin}${p.value?" · "+depDate(p.day).slice(0,5):""}</small></span>`;
+    }
+    function priceView(){
+      const last=cpiLast(),year=priceYear||Number(last.slice(0,4));
+      let list="";
+      for(let i=12;i>=1;i--){
+        const m=year+"-"+String(i).padStart(2,"0");
+        if(m>last) continue;
+        list+=`<button class="bp-col bp-line price-line" onclick="priceEdit('${m}')"><span>${TR_MONTHS[i-1]}</span>${priceVal(m,"usd")}${priceVal(m,"gram")}</button>`;
+      }
+      return `<section class="card">
+        <div class="perf-heading"><strong>Ay sonu fiyatları</strong><button class="perf-link" onclick="priceRefresh()">${priceBusy?"Kontrol ediliyor…":"Eksikleri getir ↻"}</button></div>
+        <div class="perf-note">${priceReady(last)?monthLabel(last)+" kıyas fiyatları hazır.":monthLabel(last)+" kapanışı eksik."} Bir aya dokunarak kaynağı açabilir veya fiyatı düzeltebilirsin.</div>
+        <div class="perf-callout" role="status">${escapeHTML(priceMessage||"Uygulama kapalıyken de kaydetmek için Apps Script v3.2’de kurAySonu işlevini bir kez çalıştır.")}</div>
+        <div class="an-month"><button class="icon-btn" aria-label="Önceki fiyat yılı" onclick="priceChangeYear(-1)">‹</button><strong>${year}</strong><button class="icon-btn" aria-label="Sonraki fiyat yılı" ${year>=Number(last.slice(0,4))?"disabled":""} onclick="priceChangeYear(1)">›</button></div>
+        <div class="bp-col bp-head price-line"><span>Ay</span><span>USD / TL</span><span>Gram / TL</span></div>${list}
+        <details class="perf-help"><summary>Hangi fiyat kullanılır?</summary>
+        <p>USD için son TCMB döviz alış kuru, gram altın için Piyasadöviz’in son hafta içi kapanışı kullanılır. Günler farklı olabilir. Elle girdiğin değer önceliklidir.</p>
+        <p>Arşiv eksikse o gün kaydettiğin fiyat cihaz kaydı olarak gösterilir. Güncel kur geçmiş aya yazılmaz. Ay sonu portföy değerini ayrıca Getiri ekranından kaydet.</p>
+        <p>Arşivdeki herkese açık veriler sunucu ve tarayıcıda ayrı tutulur. Elle girdiğin değerler yedeklere dahildir.</p>
+        </details></section>`;
+    }
+    function priceEdit(m){
+      if(!bpMonth(m)||m>cpiLast())return;
+      const date=cpiEnd(m),custom=state.performanceRefs?.rates?.[date]||{},row=priceData(m);
+      const edit=(k,title)=>{
+        const sourceDay=row[k+"Day"],p=pricePoint(m,k);
+        const link=sourceDay?(k==="usd"?"https://www.tcmb.gov.tr/kurlar/"+m.replace("-","")+"/"+sourceDay.split("-").reverse().join("")+".xml":
+          "https://www.piyasadoviz.com/arsiv/altin/gram-altin/"+sourceDay):"";
+        return `${depField("pc-"+k,title,custom[k]??"",'inputmode="decimal" placeholder="'+(row[k]||p.value||"Veri yok")+'"')}
+          <p class="perf-note">${link?`<a class="perf-link" target="_blank" rel="noopener noreferrer" href="${link}">${k==="usd"?"TCMB":"Piyasadöviz"} · ${depDate(sourceDay)} · ₺${fmtNum(row[k],4)} ↗</a>`:"Harici kapanış bulunamadı."}</p>`;
+      };
+      openModal(monthLabel(m)+" · Kıyas fiyatları",`<div class="dep-form">
+        <p class="perf-note">Alanı boş bırakırsan arşiv fiyatı kullanılır. Arşivde o fiyat eksikse cihaz kaydına bakılır. Bu değerler canlı fiyatlarını etkilemez.</p>
+        ${edit("usd","USD / TL")}${edit("gram","Gram altın / TL")}
+        <button class="btn btn-primary btn-block" onclick="priceSave('${m}')">Kıyas fiyatlarını kaydet</button></div>`);
+    }
+    function priceSave(m){
+      if(!bpMonth(m)||m>cpiLast())return;
+      const d=cpiEnd(m),entry={},refs=JSON.parse(JSON.stringify(state.performanceRefs||{rates:{},inflation:{}}));
+      for(const k of ["usd","gram"]){
+        const raw=depInput("pc-"+k).replace(",",".");
+        if(!raw)continue;
+        if(!/^\d+(?:\.\d+)?$/.test(raw)||!(Number(raw)>0)||!Number.isFinite(Number(raw)))return showToast("Geçerli fiyat gir. Örneğin 45,1250");
+        entry[k]=Number(raw);
+      }
+      if(Object.keys(entry).length) refs.rates[d]=entry;
+      else delete refs.rates[d];
+      if(!Object.keys(refs.rates).length&&!Object.keys(refs.inflation).length)delete state.performanceRefs;
+      else state.performanceRefs=refs;
+      if(saveState(false,"Ay sonu fiyat değişikliği öncesi",false)){closeModal();showToast("Kıyas fiyatları güncellendi.");}
+    }
+    function priceMissing(){
+      const last=cpiLast();
+      for(let i=0;i<120;i++){
+        const m=shiftMonth(last,-i);
+        if(m<"2026-12") break;
+        if(!priceReady(m))return true;
+      }
+      return false;
+    }
+    function priceCheckAuto(){
+      if(!driveCfg.autoSync||!driveCfg.url||!driveCfg.key||!priceMissing()||priceBusy||Date.now()-priceLastTry<1800000) return;
+      priceRefresh();
+    }
+    async function priceRefresh(){
+      const view=()=>{if(activeTab==="analysis"&&anTab==="prices")renderAnalysis();};
+      if(priceBusy) return;
+      if(!driveCfg.url || !driveCfg.key){priceMessage="Bağlantı yok. Fiyatları elle girebilir veya Ayarlar’dan Apps Script v3.2 kurabilirsin.";view();return;}
+      priceBusy=true;priceLastTry=Date.now();view();
+      try {
+        const signal=typeof AbortSignal!=="undefined"&&AbortSignal.timeout?AbortSignal.timeout(40000):undefined;
+        const result=await (await fetch(driveRequestUrl({action:"monthEnds"}),{cache:"no-store",signal})).json();
+        if(!result?.ok||!isRecord(result.monthEnds)){
+          priceMessage="Ay sonu hizmeti yanıt vermedi. Bağlantıyı ve v3.2 kurulumunu kontrol et.";return;
+        }
+        const received=priceFilter(result.monthEnds),cache=priceLoad();
+        for(const [m,entry] of Object.entries(received))cache[m]={...cache[m],...entry};
+        localStorage.setItem(PRICE_CACHE,JSON.stringify(cache));
+        priceBook=cache;
+        priceMessage=(result.trigger?"Sunucuda günlük kontrol kurulu.":"Kapalıyken de kaydetmek için kurAySonu işlevini bir kez çalıştır.")+
+          (priceMissing()?" Eksik fiyat için tekrar denenecek.":" Son kapanışlar hazır.");
+        if(!document.getElementById("modal-backdrop").classList.contains("open")){
+          renderCalendar();
+          if(activeTab==="analysis"&&anTab!=="prices")renderAnalysis();
+        }
+      }catch{priceMessage="Kapanışlar alınamadı veya saklanamadı. Mevcut fiyatlar korundu.";}
+      finally{priceBusy=false;view();}
+    }
+
     function perfBenchmarks(p) {
       const refs=state.performanceRefs || {};
       const from=refs.rates?.[p.start] || {}, to=refs.rates?.[p.end] || {};
       function move(key) {
-        const a=from[key] ?? p.initial[key], b=to[key] ?? p.final[key];
+        const a=from[key] ?? monthBenchmark(p.start,key) ?? p.initial[key];
+        const b=to[key] ?? monthBenchmark(p.end,key) ?? p.final[key];
         return a>0 && b>0 && p.span>0 ? b/a-1 : null;
       }
       const inflation=refs.inflation?.[p.start+"_"+p.end];
@@ -2793,7 +3006,8 @@
         return `<div class="small" style="margin-bottom:7px"><b>${label}</b></div><div class="perf-grid">
           ${fields.map(([side,point])=>{
             const v=refs.rates?.[point.date]?.[key];
-            const hint=point[key]>0?fmtNum(point[key],6):"Veri yok";
+            const reference=monthBenchmark(point.date,key)??point[key];
+            const hint=reference>0?fmtNum(reference,6):"Veri yok";
             return depField("ref-"+key+"-"+side,depDate(point.date),v,`type="number" step="any" min="0" inputmode="decimal" placeholder="${hint}"`);
           }).join("")}
         </div>`;
@@ -2990,6 +3204,7 @@
           info:age===null?"Fiyatın son kontrol tarihi bilinmiyor":age+" gündür fiyat güncellenmedi"});
       }
       cpiAlerts(alerts,today);
+      if ((state.assets.length||state.deposits.length) && !priceReady(cpiLast())) alerts.push({source:"prices",rank:3,title:"Ay sonu fiyatları",info:monthLabel(cpiLast())+" · USD veya gram altın kapanışı eksik"});
       let day=null;
       try { day=localStorage.getItem(CAL_EXPORT_DAY); } catch {}
       if (state.assets.length || state.deposits.length || state.budget.length || state.goals.length || state.policies.length || state.plans?.length) {
@@ -3029,6 +3244,7 @@
       renderCalendar();
     }
     function calAction(source,id,date) {
+      if (source==="prices") return showAnalysis("prices");
       if (source==="cpi") return showAnalysis("archive");
       if (source==="closing") return showAnalysis();
       if (source==="plan") return calDetail(id,date);
@@ -3036,7 +3252,7 @@
       if (source==="term") return openDepositModal(id);
       if (source==="goal") return openGoalModal(id);
       if (source==="fund") return openUpdatePriceModal(id);
-      if (source==="limit") { switchTab("budget"); setBudgetMonth(todayISO().slice(0,7)); }
+      if (source==="limit") goBudget();
       if (source==="backup") switchTab("settings");
       if (source==="budget") {
         const tx=state.budget.find(b=>b.id===id);
@@ -3049,7 +3265,7 @@
     }
     function calTitle(r) {
       if (!state.privacy) return escapeHTML(String(r.title));
-      return ({cpi:"Aylık TÜFE",closing:"Ay sonu",goal:"Hedef",fund:"Fon",limit:"Bütçe limiti",backup:"JSON yedeği",policy:"Poliçe",payment:"Prim",term:"Mevduat",budget:"Bütçe kaydı"})[r.source] || CAL_TYPES[r.kind] || "Plan";
+      return ({prices:"Ay sonu fiyatları",cpi:"Aylık TÜFE",closing:"Ay sonu",goal:"Hedef",fund:"Fon",limit:"Bütçe limiti",backup:"JSON yedeği",policy:"Poliçe",payment:"Prim",term:"Mevduat",budget:"Bütçe kaydı"})[r.source] || CAL_TYPES[r.kind] || "Plan";
     }
     function calRow(r,mode) {
       const action=`calAction('${r.source}','${r.id||""}','${r.date||""}')`;
@@ -3453,8 +3669,8 @@
 
       const curMonth = todayISO().slice(0, 7);
       const mTx = state.budget.filter(b => (b.date || "").startsWith(curMonth));
-      const inc = mTx.filter(b => b.type === "income").reduce((s, b) => s + Number(b.amount || 0), 0);
-      const exp = mTx.filter(b => b.type === "expense").reduce((s, b) => s + Number(b.amount || 0), 0);
+      const inc = bpSum(mTx,"income") + (state.monthClosings?.[curMonth]?.income || 0);
+      const exp = bpSum(mTx,"expense") + (state.monthClosings?.[curMonth]?.expense || 0);
       const net = inc - exp;
       const saveRate = inc > 0 ? Math.max(0, Math.round((net / inc) * 100)) : 0;
 
@@ -4009,6 +4225,261 @@
     }
 
     // ---- Bütçe yardımcıları ----
+    let bpView="actual", bpEnd="";
+    const BP_NAMES={income:"Gelir",fixed:"Sabit gider",extra:"Ek değişken gider",total:"Sabitler dahil toplam gider"};
+    function bpNow() {return todayISO().slice(0,7);}
+    function bpMonth(m){return /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(m);}
+    function bpSum(tx,type) {return tx.reduce((s,b)=>b.type===type?s+Number(b.amount):s,0);}
+    function bpItems(){return state.budgetPlan?.items||[];}
+    function bpLive(i,m){return i.start<=m && (!i.end || i.end>=m);}
+    function bpRound(v){return Math.round(v*100)/100;}
+    function bpCalc(m,links=calLinks()) {
+      let income=0,fixed=0,extra=0,total=null,calendarIn=0,calendarOut=0;
+      for(const i of bpItems()) {
+        if(!bpLive(i,m)) continue;
+        if(i.kind==="income") income+=i.amount;
+        if(i.kind==="fixed") fixed+=i.amount;
+        if(i.kind==="extra") extra+=i.amount;
+        if(i.kind==="total") total=i.amount;
+      }
+      if(state.budgetPlan?.calendar) for(const p of state.plans||[]) {
+        if(p.kind==="reminder") continue;
+        for(const date of calDates(p,m+"-01",cpiEnd(m))) {
+          const r=calOccurrence(p,date,links);
+          if(r.status==="skipped") continue;
+          if(r.flow>0) calendarIn+=r.amount;
+          else calendarOut+=r.amount;
+        }
+      }
+      income=bpRound(income+calendarIn); fixed=bpRound(fixed+calendarOut);
+      const usedExtra=total==null?extra:Math.max(0,total-fixed);
+      const expense=bpRound(fixed+usedExtra);
+      const closed=state.monthClosings?.[m];
+      const real=state.budget.filter(t=>t.date.startsWith(m+"-"));
+      const actualIn=bpRound((closed?.income||0)+bpSum(real,"income"));
+      const actualOut=bpRound((closed?.expense||0)+bpSum(real,"expense"));
+      const planned=bpRound(income-expense);
+      return {month:m,income,fixed,extra:bpRound(usedExtra),total,expense,calendarIn,calendarOut,planned,
+        actualIn,actualOut,closed:!!closed,net:closed?bpRound(actualIn-actualOut):planned};
+    }
+    function bpProjection(end) {
+      const start=bpNow(),length=calMonthNumber(end)-calMonthNumber(start)+1;
+      if(!bpMonth(end)||length<1||length>120) throw new Error("Bu aydan itibaren en fazla 120 ay seçebilirsin.");
+      let net=0,income=0,expense=0,closed=0;
+      const links=calLinks(),months=[];
+      for(let n=0;n<length;n++) {
+        const r=bpCalc(shiftMonth(start,n),links);
+        net=bpRound(net+r.net);
+        income+=r.closed?r.actualIn:r.income;
+        expense+=r.closed?r.actualOut:r.expense;
+        if(r.closed) closed=bpRound(closed+r.net);
+        months.push({...r,acc:net});
+      }
+      return {start,end,months,income:bpRound(income),expense:bpRound(expense),net,closed};
+    }
+    function goBudget(view="actual",month=bpNow()){
+      bpView=view;
+      budgetMonth=month;
+      switchTab("budget");
+    }
+    function bpTab(view){bpView=view;renderBudget();window.scrollTo({top:0,behavior:"instant"});}
+    function bpTarget(end) {
+      if(!bpMonth(end)||end<bpNow()||calMonthNumber(end)-calMonthNumber(bpNow())>=120){
+        showToast("Bu ay veya sonraki 119 aydan birini seç.");bpRender();return;
+      }
+      bpEnd=end;bpRender();
+    }
+    function bpMoney(n,signed=false){return perfMoney(n,signed);}
+    function bpLabel(i){return state.privacy?BP_NAMES[i.kind]:escapeHTML(i.title);}
+    function bpRange(i) {
+      return monthLabel(i.start)+(i.end===i.start?" · Tek sefer":i.end?" – "+monthLabel(i.end):" itibarıyla her ay");
+    }
+
+    function bpRender(){
+      const modes=[["actual","Hareketler"],["plan","Birikim planı"],["closed","Kapanışlar"]];
+      document.getElementById("bp-tabs").innerHTML=modes.map(([v,label])=>`<button aria-pressed="${v===bpView}" onclick="bpTab('${v}')">${label}</button>`).join("");
+      const main=document.getElementById("bp-actual"),extra=document.getElementById("bp-extra");
+      main.hidden=bpView!=="actual";
+      const saved=state.monthClosings?.[budgetMonth];
+      document.getElementById("bp-close").innerHTML=`${saved?'<div class="perf-note">Üstteki tutarlar kapanış özetini ve sonradan eklenen hareketleri içerir. Kategori dağılımı açık hareketlere aittir.</div>':""}
+        ${budgetMonth<=bpNow()?`<button class="btn btn-secondary btn-sm btn-block cal-gap" onclick="bpClosing('${budgetMonth}')">${saved?"Kapanış özeti ve yeni hareketler":"Ayı kapat ve özetle"} ›</button>`:""}`;
+      if(bpView==="actual"||activeTab!=="budget"){extra.innerHTML="";return;}
+      extra.innerHTML=bpView==="plan"?bpPlanView():bpClosedView();
+    }
+    function bpPlanView(){
+      const end=bpEnd&&bpEnd>=bpNow()?bpEnd:shiftMonth(bpNow(),2);
+      const f=bpProjection(end),rows=f.months,items=bpItems(),calendar=!!state.budgetPlan?.calendar;
+      const total=rows.some(r=>!r.closed&&r.total!=null);
+      const show=items.length||calendar||rows.some(r=>r.closed);
+      return `<section class="card">
+        <div class="perf-heading"><strong>Ne kadar biriktiririm?</strong>
+        <button class="perf-link" onclick="bpEdit()">+ Kalem ekle</button></div>
+        <div class="bp-period">
+          <button class="icon-btn" aria-label="Bitişi bir ay geri al" ${end===bpNow()?"disabled":""} onclick="bpTarget('${shiftMonth(end,-1)}')">‹</button>
+          <div><label for="bp-target">Hangi ayın sonuna kadar?</label>
+          <input type="month" class="input" id="bp-target" value="${end}" min="${bpNow()}" max="${shiftMonth(bpNow(),119)}" onchange="bpTarget(this.value)"></div>
+          <button class="icon-btn" aria-label="Bitişi bir ay ilerlet" ${rows.length===120?"disabled":""} onclick="bpTarget('${shiftMonth(end,1)}')">›</button>
+        </div>
+        <div class="perf-filter bp-chips">${[1,3,6,12].map(n=>`<button class="${rows.length===n?"selected":""}" onclick="bpTarget(shiftMonth(bpNow(),${n-1}))">${n===1?"Bu ay":n+" ay"}</button>`).join("")}</div>
+        ${show?`<div class="an-result">
+          <div class="perf-label">${monthLabel(f.start)}${end===f.start?"":" – "+monthLabel(end)} · ${rows.length} ay</div>
+          <strong class="${perfTone(f.net)}">${bpMoney(f.net,true)}</strong>
+          <div class="xs muted">${!state.privacy&&f.net<0?"Tahmini açık":"Toplam net birikim"} · İlk ve son ay dahil</div></div>
+          <div class="perf-summary"><div><span class="perf-label">Toplam gelir</span><strong>${bpMoney(f.income)}</strong></div><div><span class="perf-label">Toplam gider</span><strong>${bpMoney(f.expense)}</strong></div></div>
+          ${rows.some(r=>r.closed)?perfAmountRow("Kapanış hariç kalan tahmin",bpRound(f.net-f.closed),true):""}
+          <div class="bp-col bp-head"><span>Ay</span><span>Aylık net</span><span>Birikimli</span></div>
+          ${rows.map(r=>`<button class="bp-col bp-line" onclick="bpDetail('${r.month}')">
+            <span>${monthLabel(r.month)}${r.closed?" ✓":""}</span><strong class="${perfTone(r.net)}">${bpMoney(r.net,true)}</strong><b>${bpMoney(r.acc,true)}</b>
+          </button>`).join("")}
+          <p class="perf-note">Ayrıntı için aya dokun. Açık ayların tamamı planla, ✓ işaretli aylar kapanış tutarıyla hesaplanır. Başlangıç bakiyesi ve yatırım getirisi eklenmez.</p>
+          ${total?'<div class="perf-callout">Toplam gider seçili aylarda ek değişken tahmin yerine toplamı kullanıyoruz. Sabit giderler daha yüksekse onları esas alıyoruz.</div>':""}`:
+          '<div class="bp-intro"><strong>İlk planını oluştur</strong><p class="perf-note">Maaşını, sabit ödemelerini ve bunların dışındaki tahmini giderini gir. Her ayın sonunda kalacak tutarı burada göreceksin.</p></div>'}
+        <div class="bp-add"><button class="btn btn-green" onclick="bpEdit('','income')">+ Gelir</button><button class="btn btn-secondary" onclick="bpEdit('','fixed')">+ Sabit gider</button><button class="btn btn-secondary" onclick="bpEdit('','extra')">+ Değişken</button></div>
+      </section>
+      <section class="card">
+        <div class="perf-heading"><strong>Plan kalemleri · ${items.length}</strong></div>
+        <p class="perf-note">Düzenlemek için bir kaleme dokun. Plan oluşturmak bütçeye işlem veya takvime uyarı eklemez.</p>
+        ${items.map(i=>`<button class="cal-row bp-item" onclick="bpEdit('${i.id}')">
+          <span class="cal-text"><strong>${bpLabel(i)}</strong><small>${BP_NAMES[i.kind]} · ${bpRange(i)}</small></span>
+          <b class="${i.kind==="income"?"pos":"neg"}">${bpMoney(i.amount)}</b><span class="muted">›</span></button>`).join("")}
+        <label class="bp-check"><input type="checkbox" ${calendar?"checked":""} onchange="bpCalendar(this.checked)"> Takvimdeki gelir ve ödemeleri de dahil et</label>
+        <p class="perf-note">Takvim planları ayrıca eklenir. Aynı kalemi iki yere yazdıysan bu seçeneği kapalı tut. Atlanan tarihler sayılmaz.</p>
+      </section>`;
+    }
+    function bpDetail(m){
+      const r=bpCalc(m);
+      openModal(monthLabel(m)+" · Birikim",`<div class="perf-sheet">
+        <div class="perf-table">
+          ${perfAmountRow("Planlanan gelir",r.income)}
+          ${perfAmountRow("Sabit giderler",r.fixed)}
+          ${perfAmountRow("Ek değişken gider",r.extra)}
+          ${perfAmountRow("Toplam gider",r.expense)}
+          ${perfAmountRow("Planlanan net",r.planned,true)}
+        </div>
+        ${r.total!=null?'<p class="perf-note">Değişken tutar, girilen toplam tahminden sabit giderler düşülerek hesaplandı.</p>':""}
+        ${state.budgetPlan?.calendar?`<p class="perf-note">Takvimden dahil edilen gelir ${bpMoney(r.calendarIn)}, gider ${bpMoney(r.calendarOut)}.</p>`:""}
+        <div class="perf-table">${perfAmountRow("Kayıtlı gelir",r.actualIn)}${perfAmountRow("Kayıtlı gider",r.actualOut)}
+        ${perfAmountRow(r.closed?"Kapanış neti":"Kayıtlı net",r.actualIn-r.actualOut,true)}</div>
+        <p class="perf-note">${r.closed?"Birikimli tutara kapanış neti dahil edildi.":"Kayıtlı hareketler tahmine tekrar eklenmez. Ayı kapatınca kapanış neti kullanılır."}</p>
+        <button class="btn btn-primary btn-block" onclick="closeModal();goBudget('actual','${m}')">Ayın hareketlerini aç</button>
+        <button class="btn btn-secondary btn-block cal-gap" onclick="bpEdit('','extra','${m}')">Bu aya özel kalem ekle</button></div>`);
+    }
+    function bpClosedView(){
+      const keys=Object.keys(state.monthClosings||{}).sort().reverse();
+      return `<section class="card"><div class="perf-heading"><strong>Ay kapanışları</strong></div>
+      <p class="perf-note">Kapanışta gelir, gider ve net tutar korunur. Birikimini aktardığın yeri varlıklarda veya mevduatta ayrıca kaydedebilirsin.</p>
+      ${keys.map(m=>{const c=state.monthClosings[m];return `<button class="cal-row bp-item" onclick="bpClosing('${m}')"><span class="cal-text"><strong>${monthLabel(m)}</strong>
+        <small>Gelir ${bpMoney(c.income)} · Gider ${bpMoney(c.expense)}</small></span>
+        <b class="${perfTone(c.income-c.expense)}">${bpMoney(c.income-c.expense,true)}</b> ›</button>`;}).join("")||'<div class="cal-empty">Henüz kapatılan ay yok.</div>'}
+      <button class="btn btn-secondary btn-sm btn-block cal-gap" onclick="goBudget()">Bu ayın hareketlerini aç ›</button></section>`;
+    }
+
+    function bpChange(items,calendar=!!state.budgetPlan?.calendar,reason="") {
+      if(items.length||calendar) state.budgetPlan={items,calendar};
+      else delete state.budgetPlan;
+      return saveState(false,reason,false);
+    }
+    function bpCalendar(on) {
+      if(bpChange(bpItems(),on)) showToast(on?"Takvim planları dahil edildi.":"Takvim planları ayrıldı.");
+    }
+    function bpAmount(id,allowZero=false) {
+      const input=depInput(id).replace(/[ \u00a0\u202f]/g,"");
+      const raw=(/^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d{1,2})?$/.test(input)?input.replace(/\./g,""):input).replace(",",".");
+      if(!/^\d+(?:\.\d{1,2})?$/.test(raw) || !Number.isSafeInteger(Math.round(Number(raw)*100)) ||
+        (!allowZero && Number(raw)<=0)) throw new Error("Geçerli bir tutar gir. Örneğin 12500,50");
+      return Number(raw);
+    }
+    function bpEdit(id="",kind="income",single=""){
+      const i=bpItems().find(t=>t.id===id);
+      if(id&&!i) return;
+      kind=i?.kind||kind;
+      const once=!!single||!!(i&&i.start===i.end);
+      const start=i?.start||single||bpNow();
+      openModal(i?"Plan kalemini düzenle":"Birikim planına ekle",`<div class="dep-form">
+        <div class="field"><label for="bp-kind">Tür</label><select id="bp-kind">${calOptions(BP_NAMES,kind)}</select></div>
+        ${depField("bp-title","Ad (isteğe bağlı)",i?.title||"",'maxlength="80" placeholder="Örn. maaş, kira, market"')}
+        ${depField("bp-amount","Aylık tutar (TL)",i?String(i.amount).replace(".",","):"",'inputmode="decimal" placeholder="0,00"')}
+        <div class="field"><label for="bp-freq">Sıklık</label><select id="bp-freq" onchange="document.getElementById('bp-end-box').hidden=this.value==='once'">${calOptions({monthly:"Her ay",once:"Sadece seçilen ay"},once?"once":"monthly")}</select></div>
+        <div class="grid-2">
+        ${depField("bp-start","Başlangıç ayı",start,'type="month"')}
+        <div id="bp-end-box" ${once?"hidden":""}>${depField("bp-end","Son ay (isteğe bağlı)",once?"":i?.end||"",'type="month"')}</div>
+        </div>
+        <p class="perf-note">Değişken tutar sabit giderlere eklenir. “Sabitler dahil toplam gider” seçtiğin aylarda ayrıca değişken tutar eklenmez. Bitişi boş bırakırsan kalem her ay tekrarlanır.</p>
+        <button class="btn btn-primary btn-block" onclick="bpSave('${id}')">Kalemi kaydet</button>
+        ${i?`<button class="btn btn-red btn-block cal-gap" onclick="bpDelete('${id}')">Kalemi sil</button>`:""}
+      </div>`);
+    }
+    function bpSave(id=""){
+      try{
+        const kind=depInput("bp-kind"),start=depInput("bp-start"),end=depInput("bp-freq")==="once"?start:depInput("bp-end");
+        if(!bpMonth(start)||end&&(!bpMonth(end)||end<start)) throw new Error("Başlangıç ve son ayı kontrol et.");
+        const i={id:id||uid(),kind,title:depInput("bp-title")||BP_NAMES[kind],start,end,amount:bpAmount("bp-amount")};
+        const items=bpItems();
+        if(id&&!items.some(t=>t.id===id))return;
+        if(kind==="total"&&items.some(t=>t.kind==="total"&&t.id!==id&&(!t.end||t.end>=start)&&(!end||end>=t.start))) throw new Error("Bu aralıkta toplam tahmin var. Mevcut kalemi düzenle.");
+        if(!bpChange(id?items.map(t=>t.id===id?i:t):[...items,i],undefined,id?"Birikim planı düzenleme öncesi":""))return;
+        closeModal();
+        showToast("Birikim planı güncellendi.");
+      }catch(e){showToast(e.message);}
+    }
+    function bpDelete(id){
+      askDeleteConfirm("Bu plan kalemi silinsin mi?","Yalnızca tahmin değişir. Bütçe hareketleri ve kapanışlar aynen kalır.",()=>{
+        if(bpChange(bpItems().filter(i=>i.id!==id),undefined,"Plan kalemi silme öncesi")) {closeModal();showToast("Plan kalemi kaldırıldı.");}
+      });
+    }
+
+    function bpTx(m){return state.budget.filter(t=>t.date.startsWith(m+"-"));}
+    function bpClosing(m){
+      if(!bpMonth(m)||m>bpNow())return;
+      const tx=bpTx(m),r=bpCalc(m),prev=state.monthClosings?.[m],future=tx.some(t=>t.date>todayISO());
+      const edit=!tx.length&&!prev;
+      openModal(monthLabel(m)+" · Ay kapanışı",`<div class="dep-form">
+        ${prev?`<p class="perf-note">${depDate(prev.closedOn)} tarihinde ${prev.count} hareket kapatıldı. Önceki net ${bpMoney(prev.income-prev.expense,true)}.</p>`:""}
+        ${edit?`<p class="perf-note">Bu ay için kayıtlı işlem yok. Gerçekleşen toplamları girerek sadece aylık özet saklayabilirsin.</p>
+          ${depField("bc-in","Gerçekleşen gelir (TL)","",'inputmode="decimal"')}
+          ${depField("bc-out","Gerçekleşen gider (TL)","",'inputmode="decimal"')}`:`
+          <div class="perf-table">${perfAmountRow("Toplam gelir",r.actualIn)}${perfAmountRow("Toplam gider",r.actualOut)}
+            ${perfAmountRow("Net birikim",r.actualIn-r.actualOut,true)}</div>`}
+        ${future?'<div class="perf-callout">Bu ay ileri tarihli hareket var. Tarihlerini kontrol et veya son hareketin gününü bekle.</div>':tx.length||edit?`
+          <p class="perf-note">${tx.length?tx.length+" açık hareketin ayrıntısı silinir. Önce bu tarayıcıda yedek alınır. Bağlı takvim ödemeleri tamamlandı olarak kalır.":"İşlem oluşturulmaz."} Aylık toplamlar saklanır. Planlara, yatırımlara ve diğer aylara dokunulmaz. Para aktarımı yapılmaz.</p>
+          <button class="btn btn-secondary btn-block" onclick="exportJSON()">Önce JSON yedeği indir</button>
+          <button class="btn ${tx.length?"btn-red":"btn-primary"} btn-block cal-gap" onclick="bpConfirm('${m}')">Kapanışı incele ›</button>`:""}
+        <button class="btn btn-secondary btn-block cal-gap" onclick="closeModal();goBudget('actual','${m}')">Hareketlere dön</button>
+      </div>`);
+    }
+    function bpConfirm(m){
+      if(!bpMonth(m)||m>bpNow()) return;
+      const tx=bpTx(m),seq=_editSeq,prev=state.monthClosings?.[m];
+      if(tx.some(t=>t.date>todayISO()) || (!tx.length&&prev)) return;
+      const r=bpCalc(m);
+      let income=r.actualIn,expense=r.actualOut;
+      if(!tx.length) {
+        try{ income=bpAmount("bc-in",true);expense=bpAmount("bc-out",true); }
+        catch(e){return showToast(e.message);}
+      }
+      const perform=()=>{
+        if(seq!==_editSeq||m>bpNow()) return showToast("Veri değişti. Kapanışı tekrar aç.");
+        state.monthClosings={...state.monthClosings,[m]:{income,expense,count:(prev?.count||0)+tx.length,closedOn:todayISO()}};
+        for(const t of tx) if(t.planId) {
+          const p=calPlan(t.planId);
+          if(p) p.done[t.planDate]="done";
+        }
+        state.budget=state.budget.filter(t=>!t.date.startsWith(m+"-"));
+        if(!saveState(false,monthLabel(m)+" bütçe kapanışı öncesi",false)) {closeModal();return;}
+        closeModal();goBudget("closed");showToast("Ay özeti kaydedildi. Para aktarımı yapılmadı.");
+      };
+      perform._onCancel=()=>bpClosing(m);
+      if(tx.length){
+        askDeleteConfirm(monthLabel(m)+" · "+tx.length+" hareketin ayrıntısı silinsin mi?",
+          "Net "+bpMoney(income-expense,true)+" özette saklanacak. Otomatik eşitleme açıksa silme diğer cihaza da yansır. Yedek alınamazsa işlem durur.",perform);
+      }else{
+        _confirmCallback=perform;
+        openModal("Özeti onayla",`<p>${monthLabel(m)} · Net ${bpMoney(income-expense,true)}</p>
+        <button class="btn btn-primary btn-block" onclick="runConfirmAction()">Aylık özeti kaydet</button>
+        <button class="btn btn-secondary btn-block cal-gap" onclick="runConfirmCancel()">Vazgeç</button>`);
+      }
+    }
+
     let budgetMonth = todayISO().slice(0, 7);
     const TR_MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 
@@ -4043,6 +4514,7 @@
     }
 
     function renderBudget(summary) {
+      bpRender();
       summary = summary || computePortfolioSummary();
       const curMonth = budgetMonth;
       const isThisMonth = curMonth === todayISO().slice(0, 7);
@@ -4050,8 +4522,8 @@
       document.getElementById("budget-month-today").style.display = isThisMonth ? "none" : "inline-flex";
 
       const mTx = state.budget.filter(b => (b.date || "").startsWith(curMonth));
-      const inc = mTx.filter(b => b.type === "income").reduce((s, b) => s + Number(b.amount || 0), 0);
-      const exp = mTx.filter(b => b.type === "expense").reduce((s, b) => s + Number(b.amount || 0), 0);
+      const inc = bpSum(mTx,"income") + (state.monthClosings?.[curMonth]?.income || 0);
+      const exp = bpSum(mTx,"expense") + (state.monthClosings?.[curMonth]?.expense || 0);
       const net = inc - exp;
 
       document.getElementById("budget-top-stats").innerHTML = `
@@ -4229,6 +4701,7 @@
       document.getElementById("cal-icon").classList.toggle("selected",tab==="calendar");
       if (tab==="calendar") renderCalendar();
       if (tab==="analysis") renderAnalysis();
+      if (tab==="budget") renderBudget();
       document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
       const target = document.getElementById("page-" + tab);
       if (target) target.classList.add("active");
@@ -4308,7 +4781,8 @@
         </div>
         <button class="btn btn-secondary btn-block" style="margin-bottom:8px;" onclick="openPlan()">📅 Gelir, ödeme veya hatırlatma planla</button>
         <button class="btn btn-secondary btn-block" style="margin-bottom:8px;" onclick="openPolicyModal()">🛡️ Vadeli Poliçe Ekle</button>
-        <button class="btn btn-secondary btn-block" onclick="switchTab('budget'); closeModal();">🎯 Bütçe & Hedefler Ekranına Git</button>
+        <div class="grid-2"><button class="btn btn-secondary" onclick="closeModal();goBudget()">Bütçe ve hedefler</button>
+        <button class="btn btn-secondary" onclick="closeModal();goBudget('plan')">Birikim planı</button></div>
       `);
     }
 
@@ -5974,7 +6448,7 @@
       const tx = id ? state.budget.find(b => b.id === id) : null;
       const t = tx ? tx.type : type;
       // Geçmiş bir ay görüntüleniyorsa yeni kaydın tarihi o ayın içinden başlasın
-      const defDate = tx ? tx.date : (budgetMonth === todayISO().slice(0, 7) ? todayISO() : `${budgetMonth}-01`);
+      const defDate = tx ? tx.date : (activeTab!=="budget" || budgetMonth === todayISO().slice(0, 7) ? todayISO() : `${budgetMonth}-01`);
       openModal(tx ? "Hareketi Düzenle" : (t === "income" ? "Gelir Ekle" : "Gider Ekle"), `
         <div class="grid-2">
           <div class="field">
@@ -6214,7 +6688,7 @@
     // =========================================================================
     // GOOGLE DRIVE SYNC (APPS SCRIPT)
     // =========================================================================
-    const APPS_SCRIPT_TEMPLATE = `// BirikimPro Apps Script — v3.1 (kilitli okuma ve sürüm denetimi)
+    const APPS_SCRIPT_TEMPLATE = `// BirikimPro Apps Script — v3.2 (kilitli okuma ve sürüm denetimi)
 // Bu anahtar uygulamadaki "Gizli Anahtar" ile aynı olmalı. Kimseyle paylaşma.
 const SECRET = '__BIRIKIMPRO_SECRET__';
 const FILE_NAME = 'birikimpro_data.json';
@@ -6347,11 +6821,87 @@ function fetchMonthlyCpi_() {
   return result;
 }
 
+// Ay sonu fiyatları kişisel portföyden ayrı saklanır. Web istekleri tetikleyici kuramaz.
+function kurAySonu() {
+  const name='birikimAySonu';
+  const triggers=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()===name);
+  if (!triggers.length) ScriptApp.newTrigger(name).timeBased().everyDays(1).atHour(8).inTimezone('Europe/Istanbul').create();
+  PropertiesService.getScriptProperties().setProperty('bp_trigger','1');
+  return birikimAySonu();
+}
+function birikimAySonu() {
+  const active=ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='birikimAySonu');
+  PropertiesService.getScriptProperties().setProperty('bp_trigger',active?'1':'0');
+  return getMonthEnds_();
+}
+function bpParseClose_(key,day,body) {
+  if (key==='usd') {
+    if (body.indexOf('Tarih="'+day.split('-').reverse().join('.')+'"')<0) return null;
+    const unit=body.match(/<Currency\\b[^>]*\\bKod="USD"[^>]*>([\\s\\S]*?)<\\/Currency>/i);
+    const found=unit&&unit[1].match(/<ForexBuying>\\s*(\\d+(?:\\.\\d+)?)\\s*<\\/ForexBuying>/);
+    return found ? Number(found[1]):null;
+  }
+  if (body.indexOf('href="https://www.piyasadoviz.com/arsiv/altin/gram-altin/'+day+'"')<0) return null;
+  const found=body.match(/<dt>\\s*Kapanış\\s*<\\/dt>\\s*<dd>\\s*((?:\\d{1,3}(?:\\.\\d{3})+|\\d+),\\d+)\\s*<\\/dd>/);
+  return found?Number(found[1].replace(/\\./g,'').replace(',','.')):null;
+}
+function bpFetchClose_(ym,key) {
+  const a=ym.split('-').map(Number),last=new Date(Date.UTC(a[0],a[1],0));
+  for(let day=last.getUTCDate();day>last.getUTCDate()-12;day--) {
+    const d=new Date(Date.UTC(a[0],a[1]-1,day));
+    if(d.getUTCDay()===0||d.getUTCDay()===6) continue;
+    const iso=d.toISOString().slice(0,10),stamp=ym.replace('-','');
+    const url=key==='usd'?'https://www.tcmb.gov.tr/kurlar/'+stamp+'/'+iso.slice(8)+iso.slice(5,7)+iso.slice(0,4)+'.xml':
+      'https://www.piyasadoviz.com/arsiv/altin/gram-altin/'+iso;
+    const res=UrlFetchApp.fetch(url,{muteHttpExceptions:true});
+    const status=res.getResponseCode();
+    if(status===404 || status===410) continue;
+    if(status!==200) return null;
+    const price=bpParseClose_(key,iso,res.getContentText('UTF-8'));
+    if(!Number.isFinite(price)||price<=0) return null;
+    return {price:price,day:iso};
+  }
+  return null;
+}
+function getMonthEnds_() {
+  const props=PropertiesService.getScriptProperties(),book={};
+  const today=Utilities.formatDate(new Date(),'Europe/Istanbul','yyyy-MM-dd');
+  const first=new Date(today.slice(0,7)+'-01T00:00:00Z');
+  let attempts=0;
+  for(let i=1;i<=120;i++){
+    const ym=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()-i,1)).toISOString().slice(0,7);
+    if(ym<'2026-12') break;
+    const key='bp_end_'+ym,old=props.getProperty(key),row=old?JSON.parse(old):{};
+    if((!row.usd||!row.gram) && attempts<3) {
+      attempts++;
+      for(const k of ['usd','gram']){
+        if(row[k]) continue;
+        try {
+          const q=bpFetchClose_(ym,k);
+          if(q) {row[k]=q.price;row[k+'Day']=q.day;}
+        } catch(e) {console.log('Eksik kapanış '+ym+' '+k);}
+      }
+      if(row.usd||row.gram) {
+        const lock=LockService.getScriptLock();
+        lock.waitLock(5000);
+        try {
+          const updated=JSON.parse(props.getProperty(key)||'{}');
+          Object.assign(row,updated);
+          props.setProperty(key,JSON.stringify(row));
+        } finally {lock.releaseLock();}
+      }
+    }
+    if(row.usd||row.gram) book[ym]=row;
+  }
+  return {ok:true,monthEnds:book,trigger:props.getProperty('bp_trigger')==='1'};
+}
+
 function doGet(e) {
   try {
     const params = (e && e.parameter) ? e.parameter : {};
     if (!authOk_(params)) return json_({ ok: false, auth: false, error: 'Yetkisiz: gizli anahtar eşleşmiyor' });
     if (params.action === 'cpi') return json_({ok:true,cpi:fetchMonthlyCpi_()});
+    if (params.action === 'monthEnds') return json_(getMonthEnds_());
     if (params.action === 'ping') {
       return json_({ ok: true, rev: currentRev_(getOrCreateFile_()) });
     }
@@ -6438,6 +6988,7 @@ function doPost(e) {
               <strong>İlk kurulum:</strong> Dağıt &gt; Yeni Dağıtım &gt; Web Uygulaması (Erişim: Herkes) — anahtar olmadan kimse veriye erişemez.</li>
           <li><code>.../exec</code> linkini ve gizli anahtarı her cihazda Ayarlar'a gir.</li>
         </ol>
+        <div class="perf-note">Ay sonu fiyatlarının uygulama kapalıyken de saklanması için bu sürümü dağıttıktan sonra Apps Script düzenleyicisinde <b>kurAySonu</b> işlevini bir kez çalıştırıp izin ver.</div>
         <div class="code-box" id="apps-script-code-box">${escapeHTML(buildAppsScriptCode(driveCfg.key))}</div>
         <button class="btn btn-primary btn-block" style="margin-top:10px;" onclick="copyAppsScript()">📋 Kodu Kopyala</button>
       `);
@@ -6647,6 +7198,8 @@ function doPost(e) {
         ["Bütçe kaydı",d.budget.length], ["Hedef",d.goals.length], ["Poliçe",d.policies.length],
         ["Prim ödemesi",d.policies.reduce((n,p)=>n+(p.payments?.length || 0),0)],
         ["Takvim planı",(d.plans||[]).length],
+        ["Birikim kalemi",d.budgetPlan?.items?.length||0],
+        ["Kapanan ay",Object.keys(d.monthClosings||{}).length],
         ["Ek TÜFE kaydı",Object.keys(d.cpiMonthly||{}).length],
         ["Kıyas girdisi",Object.keys(d.performanceRefs?.rates || {}).length + Object.keys(d.performanceRefs?.inflation || {}).length],
         ["Geçmiş",d.history.length]
@@ -6963,7 +7516,7 @@ function doPost(e) {
           changes.push([type,name,side]);
         }
       }
-      for (const [key,type] of [["rates","Kurlar"],["performanceRefs","Performans kıyasları"],["cpiMonthly","Aylık TÜFE"],["history","Portföy geçmişi"],["budgetLimits","Bütçe limitleri"],
+      for (const [key,type] of [["rates","Kurlar"],["performanceRefs","Performans kıyasları"],["cpiMonthly","Aylık TÜFE"],["budgetPlan","Birikim planı"],["monthClosings","Ay kapanışları"],["history","Portföy geçmişi"],["budgetLimits","Bütçe limitleri"],
           ["budgetCategories","Bütçe kategorileri"],["locations","Konumlar"],["includePoliciesInTotal","Poliçelerin toplama katılması"]]) {
         if (stableStringify(state[key]) !== stableStringify(other[key])) changes.push([type,"","İçerik farklı"]);
       }
@@ -7030,21 +7583,26 @@ function doPost(e) {
         else syncDrive("auto");
       }
     }
-    window.addEventListener("online", resumeSync);
+    window.addEventListener("online",()=>{resumeSync();priceCheckAuto();});
+    setTimeout(priceCheckAuto,5500);
+    setInterval(()=>{if(!document.hidden)priceCheckAuto();},3600000);
     let lastDepositDay = todayISO();
     function refreshDepositDay() {
       const day = todayISO();
       if (day === lastDepositDay || document.getElementById("modal-backdrop").classList.contains("open")) return;
+      if (budgetMonth===lastDepositDay.slice(0,7)) budgetMonth=day.slice(0,7);
+      if (bpEnd && bpEnd<day.slice(0,7)) bpEnd="";
       if (calMonth===lastDepositDay.slice(0,7)) calMonth=day.slice(0,7);
       if (calDay===lastDepositDay) calDay=day;
       else if (calDay && calDay.slice(0,7)!==calMonth) calDay=null;
       lastDepositDay = day;
+      priceCheckAuto();
       renderAll();
     }
     setInterval(refreshDepositDay, 60000);
     let pausedAt = null;
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) refreshDepositDay();
+      if (!document.hidden) { refreshDepositDay(); priceCheckAuto(); }
       if (document.hidden) pausedAt = Date.now();
       else if (pausedAt !== null && Date.now() - pausedAt >= 30000) resumeSync();
     });
